@@ -450,10 +450,11 @@
 .taskflow-grid {
   padding: 32px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  /* Siempre 3 columnas iguales (pendientes, parciales y completadas) */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-auto-rows: max-content;
   align-content: start;
-  gap: 24px;
+  gap: 16px;
   overflow-y: auto;
   flex: 1;
   min-height: 0;
@@ -588,7 +589,8 @@
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   transition: background-color 0.2s;
-  gap: 8px;
+  gap: 6px;
+  flex-wrap: wrap; /* la fecha baja a otra línea si no cabe */
 }
 
 .tf-task-row:hover {
@@ -602,9 +604,9 @@
 .tf-task-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   cursor: pointer;
-  flex: 1;
+  flex: 1 1 120px;
   min-width: 0;
 }
 
@@ -620,9 +622,11 @@
   font-size: 0.88rem;
   color: var(--text-main);
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* Mostrar el texto completo, en varias líneas si hace falta (sin "...") */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+  min-width: 0;
 }
 
 .tf-task-row.completed .tf-task-name {
@@ -1109,7 +1113,30 @@
     padding-bottom: 4px;
   }
   .taskflow-grid {
-    padding: 16px;
+    padding: 10px;
+    gap: 8px;
+  }
+  .tf-card-header {
+    padding: 10px 8px;
+  }
+  .tf-card-title h3 {
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+  }
+  .tf-card-title p {
+    font-size: 0.65rem;
+  }
+  .tf-tasks {
+    padding: 6px;
+  }
+  .tf-task-row {
+    padding: 6px 4px;
+  }
+  .tf-task-name {
+    font-size: 0.78rem;
+  }
+  .btn-add-actuacion {
+    margin: 0 6px 8px 6px;
   }
   .day-filter-banner {
     margin: 0 16px 16px 16px;
