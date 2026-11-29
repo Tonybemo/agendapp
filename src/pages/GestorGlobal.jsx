@@ -2,72 +2,12 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Users, CalendarCheck, Search, PlusCircle, Edit3, Trash2, 
   MapPin, Phone, User, AlignLeft, CheckCircle2, Download, X,
-  Navigation, Building2, CheckSquare, Sparkles
+  Navigation, Building2, CheckSquare, Sparkles, Archive, ArchiveRestore
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { openMapsForClient } from '../utils/navigation';
+import { isClienteActivo, parseContact, serializeContactWithActivo } from '../utils/clientUtils';
 import './GestorGlobal.css';
-
-// Helper para extraer de forma segura personas de contacto y teléfonos (uno o varios)
-const parseContact = (contactRaw) => {
-  if (!contactRaw || contactRaw === 'null') return { contactos: [], persona: '', telefono: '' };
-  const str = String(contactRaw).trim();
-  if (!str) return { contactos: [], persona: '', telefono: '' };
-  
-  // 1. JSON Array o JSON Object
-  if ((str.startsWith('[') && str.endsWith(']')) || (str.startsWith('{') && str.endsWith('}'))) {
-    try {
-      const parsed = JSON.parse(str);
-      if (Array.isArray(parsed)) {
-        const contactos = parsed
-          .map(c => ({ persona: String(c.persona || c.name || '').trim(), telefono: String(c.telefono || c.phone || '').trim() }))
-          .filter(c => c.persona || c.telefono);
-        return {
-          contactos,
-          persona: contactos[0]?.persona || '',
-          telefono: contactos[0]?.telefono || ''
-        };
-      }
-      if (parsed.contactos && Array.isArray(parsed.contactos)) {
-        const contactos = parsed.contactos
-          .map(c => ({ persona: String(c.persona || c.name || '').trim(), telefono: String(c.telefono || c.phone || '').trim() }))
-          .filter(c => c.persona || c.telefono);
-        return {
-          contactos,
-          persona: contactos[0]?.persona || parsed.persona || '',
-          telefono: contactos[0]?.telefono || parsed.telefono || ''
-        };
-      }
-      if (parsed.persona || parsed.telefono || parsed.name || parsed.phone) {
-        const p = String(parsed.persona || parsed.name || '').trim();
-        const t = String(parsed.telefono || parsed.phone || '').trim();
-        return {
-          contactos: (p || t) ? [{ persona: p, telefono: t }] : [],
-          persona: p,
-          telefono: t
-        };
-      }
-    } catch (e) {}
-  }
-
-  // 2. Si es un texto plano, intentamos detectar teléfono por expresión regular
-  const phoneMatch = str.match(/(?:\+?\d{1,3}[\s-]?)?\(?\d{2,4}\)?[\s.-]?\d{2,4}[\s.-]?\d{2,4}/);
-  if (phoneMatch) {
-    const telefono = phoneMatch[0].trim();
-    const persona = str.replace(phoneMatch[0], '').replace(/[-–·|(),]/g, '').trim();
-    return {
-      contactos: [{ persona, telefono }],
-      persona,
-      telefono
-    };
-  }
-
-  return {
-    contactos: [{ persona: str, telefono: '' }],
-    persona: str,
-    telefono: ''
-  };
-};
 
 // Helper para extraer la localidad en mayúsculas a partir de la dirección
 const extractLocalidad = (address) => {
@@ -86,6 +26,7 @@ const extractLocalidad = (address) => {
 
 const GestorGlobal = () => {
   const [activeTab, setActiveTab] = useState('clientes'); // 'clientes' o 'tareas'
+  const [clientStatusFilter, setClientStatusFilter] = useState('activos'); // 'activos', 'inactivos', 'todos'
   const [searchQuery, setSearchQuery] = useState('');
   
   const [clientes, setClientes] = useState([]);
@@ -104,6 +45,7 @@ const GestorGlobal = () => {
   const [clientForm, setClientForm] = useState({ 
     name: '', 
     address: '', 
+    activo: true,
     contactos: [{ persona: '', telefono: '' }]
   });
   
@@ -228,7 +170,7 @@ const GestorGlobal = () => {
   // Apertura de Modales
   const openAddModal = (type) => {
     if (type === 'cliente') {
-      setClientForm({ name: '', address: '', contactos: [{ persona: '', telefono: '' }] });
+      setClientForm({ name: '', address: '', activo: true, contactos: [{ persona: '', telefono: '' }] });
       setModalConfig({ isOpen: true, type: 'cliente', mode: 'add', item: null });
     } else {
       setTareaForm({ name: '', description: '' });
@@ -238,10 +180,11 @@ const GestorGlobal = () => {
 
   const openEditModal = (item, type) => {
     if (type === 'cliente') {
-      const { contactos } = parseContact(item.contact);
+      const { contactos, activo } = parseContact(item.contact);
       setClientForm({
         name: item.name || '',
         address: (item.address && item.address !== 'null') ? item.address : '',
+        activo: item.activo !== undefined ? Boolean(item.activo) : activo,
         contactos: contactos.length > 0 ? contactos : [{ persona: '', telefono: '' }]
       });
       setModalConfig({ isOpen: true, type: 'cliente', mode: 'edit', item });
@@ -270,19 +213,17 @@ const GestorGlobal = () => {
       .map(c => ({ persona: (c.persona || '').trim(), telefono: (c.telefono || '').trim() }))
       .filter(c => c.persona || c.telefono);
 
-    let contactString = null;
-    if (validContactos.length > 0) {
-      contactString = JSON.stringify({
-        persona: validContactos[0].persona,
-        telefono: validContactos[0].telefono,
-        contactos: validContactos
-      });
-    }
+    const contactObj = {
+      persona: validContactos[0]?.persona || '',
+      telefono: validContactos[0]?.telefono || '',
+      contactos: validContactos,
+      activo: clientForm.activo !== false
+    };
 
     const payload = {
       name: clientForm.name.trim(),
       address: clientForm.address.trim() || null,
-      contact: contactString
+      contact: JSON.stringify(contactObj)
     };
 
     if (modalConfig.mode === 'add') {
@@ -303,6 +244,26 @@ const GestorGlobal = () => {
       } else {
         window.__toast?.error("Error al actualizar cliente: " + error.message);
       }
+    }
+  };
+
+  // Archivar / Reactivar Cliente (Baja lógica sin perder historial)
+  const handleToggleClienteActivo = async (client) => {
+    const currentlyActive = isClienteActivo(client);
+    const newStatus = !currentlyActive;
+
+    if (currentlyActive) {
+      const confirmArchive = window.confirm(`¿Deseas archivar a "${client.name}"?\nDejará de salir en los desplegables para crear nuevas muestras o tareas, pero se conservará todo su historial intacto.`);
+      if (!confirmArchive) return;
+    }
+
+    const newContactStr = serializeContactWithActivo(client.contact, newStatus);
+    const { error } = await supabase.from('clientes').update({ contact: newContactStr }).eq('id', client.id);
+    if (!error) {
+      window.__toast?.success(newStatus ? `Cliente "${client.name}" reactivado` : `Cliente "${client.name}" archivado`);
+      fetchData();
+    } else {
+      window.__toast?.error("Error al cambiar estado del cliente: " + error.message);
     }
   };
 
@@ -342,7 +303,7 @@ const GestorGlobal = () => {
 
   // Eliminación
   const handleDeleteCliente = async (id, name) => {
-    if (window.confirm(`¿Seguro que deseas eliminar a "${name}"?\nSe borrarán también las planificaciones vinculadas.`)) {
+    if (window.confirm(`¿Seguro que deseas eliminar definitivamente a "${name}"?\n⚠️ Se borrarán también las planificaciones vinculadas.\nSi solo quieres que no te moleste en los desplegables, te recomendamos usar el botón Archivar.`)) {
       const { error } = await supabase.from('clientes').delete().eq('id', id);
       if (!error) {
         window.__toast?.success("Cliente eliminado");
@@ -365,11 +326,22 @@ const GestorGlobal = () => {
     }
   };
 
+  // Contadores de activos/inactivos
+  const countActivos = useMemo(() => clientes.filter(isClienteActivo).length, [clientes]);
+  const countInactivos = useMemo(() => clientes.length - countActivos, [clientes, countActivos]);
+
   // Filtrado de Clientes
   const filteredClients = useMemo(() => {
-    if (!searchQuery.trim()) return clientes;
+    let list = clientes;
+    if (clientStatusFilter === 'activos') {
+      list = list.filter(c => isClienteActivo(c));
+    } else if (clientStatusFilter === 'inactivos') {
+      list = list.filter(c => !isClienteActivo(c));
+    }
+
+    if (!searchQuery.trim()) return list;
     const q = searchQuery.toLowerCase().trim();
-    return clientes.filter(c => {
+    return list.filter(c => {
       const { contactos } = parseContact(c.contact);
       const matchesContact = contactos.some(ct => 
         (ct.persona && ct.persona.toLowerCase().includes(q)) || 
@@ -381,7 +353,7 @@ const GestorGlobal = () => {
         matchesContact
       );
     });
-  }, [clientes, searchQuery]);
+  }, [clientes, searchQuery, clientStatusFilter]);
 
   // Filtrado de Tareas
   const filteredTasks = useMemo(() => {
@@ -442,6 +414,36 @@ const GestorGlobal = () => {
           <span className="gg-tab-counter">{tareas.length}</span>
         </button>
       </div>
+
+      {/* Subfiltros de estado para Clientes (Activos / Inactivos / Todos) */}
+      {activeTab === 'clientes' && (
+        <div className="gg-subfilters animate-fade-in">
+          <button 
+            type="button" 
+            className={`gg-subfilter-btn ${clientStatusFilter === 'activos' ? 'active' : ''}`}
+            onClick={() => setClientStatusFilter('activos')}
+          >
+            <span>Activos</span>
+            <span className="gg-subfilter-count">{countActivos}</span>
+          </button>
+          <button 
+            type="button" 
+            className={`gg-subfilter-btn ${clientStatusFilter === 'inactivos' ? 'active' : ''}`}
+            onClick={() => setClientStatusFilter('inactivos')}
+          >
+            <span>Inactivos / Histórico</span>
+            <span className="gg-subfilter-count">{countInactivos}</span>
+          </button>
+          <button 
+            type="button" 
+            className={`gg-subfilter-btn ${clientStatusFilter === 'todos' ? 'active' : ''}`}
+            onClick={() => setClientStatusFilter('todos')}
+          >
+            <span>Todos</span>
+            <span className="gg-subfilter-count">{clientes.length}</span>
+          </button>
+        </div>
+      )}
 
       {/* Barra de Búsqueda y Acción */}
       <div className="gg-toolbar">
@@ -506,18 +508,23 @@ const GestorGlobal = () => {
                 const localidad = extractLocalidad(client.address);
 
                 return (
-                  <div key={client.id} className="gg-simple-card client">
+                  <div key={client.id} className={`gg-simple-card client ${!isClienteActivo(client) ? 'is-inactive' : ''}`}>
                     {/* Franja superior de color corporativo */}
                     <div className="gg-card-stripe client-stripe" />
 
                     <div className="gg-card-content">
-                      {/* Fila 1: Localidad (izq) y Badge de entidad (dcha) */}
+                      {/* Fila 1: Localidad (izq) y Badges (dcha) */}
                       <div className="gg-card-meta-row">
                         <span className="gg-card-loc">
                           <span className="gg-pin-emoji">📍</span>
                           {localidad}
                         </span>
-                        <span className="gg-card-badge-type client">CLIENTE</span>
+                        <div className="gg-card-badges-group">
+                          <span className={`gg-card-badge-status ${isClienteActivo(client) ? 'is-active' : 'is-inactive'}`}>
+                            {isClienteActivo(client) ? 'ACTIVO' : 'INACTIVO'}
+                          </span>
+                          <span className="gg-card-badge-type client">CLIENTE</span>
+                        </div>
                       </div>
 
                       {/* Fila 2: Nombre del Cliente (grande, bold y destacado) */}
@@ -602,6 +609,14 @@ const GestorGlobal = () => {
                         <div className="gg-admin-btns">
                           <button 
                             type="button" 
+                            className={`btn-gg-icon toggle-active ${isClienteActivo(client) ? 'archive' : 'restore'}`}
+                            onClick={() => handleToggleClienteActivo(client)}
+                            title={isClienteActivo(client) ? `Archivar ${client.name} (dar de baja sin borrar historial)` : `Reactivar ${client.name}`}
+                          >
+                            {isClienteActivo(client) ? <Archive size={15}/> : <ArchiveRestore size={15}/>}
+                          </button>
+                          <button 
+                            type="button" 
                             className="btn-gg-icon edit" 
                             onClick={() => openEditModal(client, 'cliente')}
                             title={`Editar datos de ${client.name}`}
@@ -612,7 +627,7 @@ const GestorGlobal = () => {
                             type="button" 
                             className="btn-gg-icon delete" 
                             onClick={() => handleDeleteCliente(client.id, client.name)}
-                            title={`Eliminar ${client.name}`}
+                            title={`Eliminar definitivamente ${client.name}`}
                           >
                             <Trash2 size={15}/>
                           </button>
@@ -821,6 +836,22 @@ const GestorGlobal = () => {
                   </div>
                   <span className="gg-form-hint">
                     💡 La dirección se usará para iniciar la ruta en Google Maps y Waze.
+                  </span>
+                </div>
+
+                <div className="gg-form-group gg-status-toggle-box">
+                  <label className="gg-checkbox-label">
+                    <input 
+                      type="checkbox" 
+                      checked={clientForm.activo !== false} 
+                      onChange={e => setClientForm({ ...clientForm, activo: e.target.checked })}
+                    />
+                    <span>Cliente Activo</span>
+                  </label>
+                  <span className="gg-form-hint">
+                    {clientForm.activo !== false 
+                      ? '✓ Aparecerá en los desplegables de nuevas muestras y tareas.'
+                      : '🔒 Cliente archivado. No aparecerá en los desplegables para nuevos registros, pero se conserva todo su historial intacto.'}
                   </span>
                 </div>
 

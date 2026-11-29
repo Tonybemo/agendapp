@@ -3,6 +3,7 @@ import { Plus, X, Droplet, Wind, MapPin, Briefcase, ChevronRight, Check, Calenda
 import { supabase } from '../lib/supabase';
 import BarcodeScannerModal from './BarcodeScannerModal';
 import { compressImage } from '../utils/imageCompressor';
+import { isClienteActivo } from '../utils/clientUtils';
 import { 
   withTimeout, 
   isNetworkFailure, 
@@ -1041,7 +1042,7 @@ const UniversalForm = () => {
         try {
           const [clientesRes, tareasRes] = await withTimeout(
             Promise.all([
-              supabase.from('clientes').select('id, name').order('name'),
+              supabase.from('clientes').select('id, name, contact').order('name'),
               supabase.from('tareas_estandar').select('id, name').order('name')
             ]),
             3500
@@ -1703,7 +1704,9 @@ const UniversalForm = () => {
               >
                 <option value="">Seleccionar cliente...</option>
                 <option value="_custom_" style={{fontWeight: 'bold', color: 'var(--accent-aquapp)'}}>+ Escribir cliente puntual...</option>
-                {clientesGlobales.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                {clientesGlobales
+                  .filter(c => isClienteActivo(c) || c.id === selectedClienteId)
+                  .map(c => <option key={c.id} value={c.id}>{c.name}{!isClienteActivo(c) ? ' (Inactivo)' : ''}</option>)}
               </select>
               {selectedClienteId === '_custom_' && (
                 <div style={{marginTop: '8px', padding: '8px', background: 'var(--bg-main)', borderRadius: 'var(--radius-sm)', fontSize: '0.85rem', color: 'var(--text-secondary)'}}>
@@ -1920,7 +1923,9 @@ const UniversalForm = () => {
               <select name="cliente_id" className="uf-select-basic" required value={selectedClienteId} onChange={handleClienteChange}>
                 <option value="">Seleccionar cliente...</option>
                 <option value="_custom_" style={{fontWeight: 'bold', color: 'var(--accent-aquapp)'}}>+ Escribir cliente puntual...</option>
-                {clientesGlobales.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                {clientesGlobales
+                  .filter(c => isClienteActivo(c) || c.id === selectedClienteId)
+                  .map(c => <option key={c.id} value={c.id}>{c.name}{!isClienteActivo(c) ? ' (Inactivo)' : ''}</option>)}
               </select>
               {selectedClienteId === '_custom_' && (
                 <div style={{marginTop: '8px', padding: '8px', background: 'var(--bg-main)', borderRadius: 'var(--radius-sm)', fontSize: '0.85rem', color: 'var(--text-secondary)'}}>
@@ -2138,7 +2143,9 @@ const UniversalForm = () => {
               <select name="cliente_id" className="uf-select-basic" required value={selectedClienteId} onChange={handleClienteChange}>
                 <option value="">Seleccionar cliente...</option>
                 <option value="_custom_" style={{fontWeight: 'bold', color: 'var(--accent-aquapp)'}}>+ Escribir cliente puntual...</option>
-                {clientesGlobales.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                {clientesGlobales
+                  .filter(c => isClienteActivo(c) || c.id === selectedClienteId)
+                  .map(c => <option key={c.id} value={c.id}>{c.name}{!isClienteActivo(c) ? ' (Inactivo)' : ''}</option>)}
               </select>
               {selectedClienteId === '_custom_' && (
                 <div style={{marginTop: '8px', padding: '8px', background: 'var(--bg-main)', borderRadius: 'var(--radius-sm)', fontSize: '0.85rem', color: 'var(--text-secondary)'}}>

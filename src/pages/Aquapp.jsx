@@ -10,6 +10,7 @@ import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip as Recharts
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { openMapsForClient } from '../utils/navigation';
+import { isClienteActivo } from '../utils/clientUtils';
 import './Aquapp.css';
 
 const IconMap = {
@@ -225,17 +226,27 @@ const Aquapp = () => {
   const [clientes, setClientes] = useState([]);
   const [clientData, setClientData] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [clientStatusFilter, setClientStatusFilter] = useState('activos'); // 'activos', 'inactivos', 'todos'
 
   // Historial scroll indicator & alphabet navigation state
   const [currentScrollLetter, setCurrentScrollLetter] = useState('A');
   const [isScrolling, setIsScrolling] = useState(false);
   const scrollTimeoutRef = useRef(null);
 
+  const countActivos = useMemo(() => clientes.filter(isClienteActivo).length, [clientes]);
+  const countInactivos = useMemo(() => clientes.length - countActivos, [clientes, countActivos]);
+
   const filteredClients = useMemo(() => {
-    return clientes.filter(c => 
-      (c.name || '').toLowerCase().includes(searchQuery.toLowerCase())
-    );
-  }, [clientes, searchQuery]);
+    let list = clientes;
+    if (clientStatusFilter === 'activos') {
+      list = list.filter(c => isClienteActivo(c));
+    } else if (clientStatusFilter === 'inactivos') {
+      list = list.filter(c => !isClienteActivo(c));
+    }
+    if (!searchQuery.trim()) return list;
+    const q = searchQuery.toLowerCase().trim();
+    return list.filter(c => (c.name || '').toLowerCase().includes(q));
+  }, [clientes, searchQuery, clientStatusFilter]);
 
   const groupedClients = useMemo(() => {
     const groups = {};
@@ -604,7 +615,7 @@ const Aquapp = () => {
       setClientes(enhancedData);
       try {
         localStorage.setItem('offline_cache_clientes_full', JSON.stringify(enhancedData));
-        localStorage.setItem('offline_cache_clientes', JSON.stringify(data.map(c => ({ id: c.id, name: c.name }))));
+        localStorage.setItem('offline_cache_clientes', JSON.stringify(data.map(c => ({ id: c.id, name: c.name, contact: c.contact }))));
       } catch (e) {}
     } else {
       // Fallback si no hay cobertura
@@ -956,6 +967,96 @@ const Aquapp = () => {
           )}
         </div>
 
+        {/* Filtro Activos / Inactivos / Todos */}
+        <div style={{ display: 'flex', gap: '8px', margin: '12px 0 14px 0', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => setClientStatusFilter('activos')}
+            style={{
+              padding: '6px 14px',
+              borderRadius: '999px',
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              border: clientStatusFilter === 'activos' ? '1px solid #0284c7' : '1px solid var(--border)',
+              background: clientStatusFilter === 'activos' ? '#0284c7' : 'var(--bg-card)',
+              color: clientStatusFilter === 'activos' ? '#ffffff' : 'var(--text-secondary)',
+              transition: 'all 0.2s ease',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px'
+            }}
+          >
+            <span>Activos</span>
+            <span style={{
+              fontSize: '0.72rem',
+              padding: '1px 6px',
+              borderRadius: '999px',
+              background: clientStatusFilter === 'activos' ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.08)'
+            }}>
+              {countActivos}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setClientStatusFilter('inactivos')}
+            style={{
+              padding: '6px 14px',
+              borderRadius: '999px',
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              border: clientStatusFilter === 'inactivos' ? '1px solid #d97706' : '1px solid var(--border)',
+              background: clientStatusFilter === 'inactivos' ? '#d97706' : 'var(--bg-card)',
+              color: clientStatusFilter === 'inactivos' ? '#ffffff' : 'var(--text-secondary)',
+              transition: 'all 0.2s ease',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px'
+            }}
+          >
+            <span>Inactivos / Histórico</span>
+            <span style={{
+              fontSize: '0.72rem',
+              padding: '1px 6px',
+              borderRadius: '999px',
+              background: clientStatusFilter === 'inactivos' ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.08)'
+            }}>
+              {countInactivos}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setClientStatusFilter('todos')}
+            style={{
+              padding: '6px 14px',
+              borderRadius: '999px',
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              border: clientStatusFilter === 'todos' ? '1px solid #6366f1' : '1px solid var(--border)',
+              background: clientStatusFilter === 'todos' ? '#6366f1' : 'var(--bg-card)',
+              color: clientStatusFilter === 'todos' ? '#ffffff' : 'var(--text-secondary)',
+              transition: 'all 0.2s ease',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px'
+            }}
+          >
+            <span>Todos</span>
+            <span style={{
+              fontSize: '0.72rem',
+              padding: '1px 6px',
+              borderRadius: '999px',
+              background: clientStatusFilter === 'todos' ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.08)'
+            }}>
+              {clientes.length}
+            </span>
+          </button>
+        </div>
+
         {/* Tira de salto rápido alfabético (A-Z) */}
         {availableLetters.length > 1 && (
           <div className="aq-alphabet-strip">
@@ -994,7 +1095,7 @@ const Aquapp = () => {
                 {clients.map(client => (
                   <div 
                     key={client.id} 
-                    className="aq-client-tile"
+                    className={`aq-client-tile ${!isClienteActivo(client) ? 'is-inactive' : ''}`}
                     onClick={() => fetchClientDetails(client)}
                   >
                     <div 
@@ -1003,7 +1104,14 @@ const Aquapp = () => {
                     >
                       {client.name.substring(0, 2).toUpperCase()}
                     </div>
-                    <h4 className="aq-client-tile-name">{client.name}</h4>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <h4 className="aq-client-tile-name">{client.name}</h4>
+                      {!isClienteActivo(client) && (
+                        <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#d97706', background: 'rgba(245, 158, 11, 0.12)', padding: '1px 6px', borderRadius: '4px', display: 'inline-block', marginTop: '2px' }}>
+                          Inactivo
+                        </span>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>

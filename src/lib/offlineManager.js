@@ -77,7 +77,7 @@ export const preloadOfflineCache = async () => {
   try {
     const [clientesRes, tareasRes] = await withTimeout(
       Promise.all([
-        supabase.from('clientes').select('id, name').order('name'),
+        supabase.from('clientes').select('id, name, contact').order('name'),
         supabase.from('tareas_estandar').select('id, name').order('name')
       ]),
       4000

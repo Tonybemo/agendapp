@@ -6,6 +6,7 @@ import {
   Paperclip, Plus, Calendar, X, MapPin, TrendingUp
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { isClienteActivo } from '../utils/clientUtils';
 import './Workapp.css';
 
 const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -225,7 +226,7 @@ const Workapp = () => {
 
   useEffect(() => {
     const fetchClientes = async () => {
-      const { data } = await supabase.from('clientes').select('id, name').order('name');
+      const { data } = await supabase.from('clientes').select('id, name, contact').order('name');
       if (data) setClientesGlobales(data);
     };
 
@@ -1481,7 +1482,7 @@ const Workapp = () => {
                   >
                     <option value="">+ Añadir nueva parada a la ruta...</option>
                     <option value="_custom_" style={{fontWeight: 'bold', color: 'var(--accent-estadisticas)'}}>+ Escribir parada puntual...</option>
-                    {['Ir a por garrafas', 'Mantenimiento furgoneta', 'Almacén', ...clientesGlobales.map(c => c.name)].filter(o => !editParadas.includes(o)).map((opcion, i) => (
+                    {['Ir a por garrafas', 'Mantenimiento furgoneta', 'Almacén', ...clientesGlobales.filter(isClienteActivo).map(c => c.name)].filter(o => !editParadas.includes(o)).map((opcion, i) => (
                       <option key={i} value={opcion}>{opcion}</option>
                     ))}
                   </select>

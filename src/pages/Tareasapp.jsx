@@ -11,6 +11,7 @@ import autoTable from 'jspdf-autotable';
 import { mockTareas, months } from '../data/mockTareas';
 import { supabase } from '../lib/supabase';
 import { openMapsForClient } from '../utils/navigation';
+import { isClienteActivo } from '../utils/clientUtils';
 import './Tareasapp.css';
 
 // Mini Calendar Component for filtering tasks by completed day
@@ -1613,7 +1614,7 @@ const Tareasapp = () => {
                 >
                   <option value="">Seleccionar cliente...</option>
                   <option value="_custom_" style={{fontWeight: 'bold', color: 'var(--accent-estadisticas)'}}>+ Escribir cliente puntual...</option>
-                  {clientesGlobales.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  {clientesGlobales.filter(c => isClienteActivo(c) || c.id === newClientData.id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
                 {newClientData.id === '_custom_' && (
                   <div style={{marginTop: '8px', padding: '8px', background: 'var(--bg-main)', borderRadius: '8px', fontSize: '0.85rem', color: 'var(--text-secondary)'}}>
