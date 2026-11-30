@@ -1896,3 +1896,420 @@
     font-size: 2.2rem;
   }
 }
+
+
+/* ══════════════════════════════════════════════════════════════════════
+   SELECTOR DE PRODUCTO Y PRESETS INTELIGENTES (FERROCID / AKTIPHOS / OTRO)
+   ══════════════════════════════════════════════════════════════════════ */
+
+.calc-producto-selector {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.calc-producto-btn {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border);
+  background: var(--bg-card-hover);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.18s ease;
+}
+
+.calc-producto-btn:hover {
+  border-color: var(--border-input);
+  background: var(--bg-card);
+}
+
+.calc-producto-btn.active {
+  border-color: #16a34a;
+  background: #f0fdf4;
+  box-shadow: 0 3px 10px rgba(22, 163, 74, 0.15);
+}
+
+.calc-prod-btn-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.calc-prod-btn-head svg {
+  color: #16a34a;
+  flex-shrink: 0;
+}
+
+.calc-prod-btn-head strong {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.calc-producto-btn.active .calc-prod-btn-head strong {
+  color: #15803d;
+}
+
+.calc-producto-btn span {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.calc-producto-btn.active span {
+  color: #166534;
+}
+
+/* Nota discreta de producto */
+.calc-prod-nota-discreta {
+  padding: 8px 12px;
+  border-radius: var(--radius-xs);
+  background: rgba(22, 163, 74, 0.08);
+  border-left: 3px solid #16a34a;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: #166534;
+  line-height: 1.35;
+  margin-bottom: 12px;
+}
+
+.calc-prod-nota-discreta svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: #16a34a;
+}
+
+/* Conmutador de finalidad para Aktiphos */
+.calc-aktiphos-section {
+  margin-bottom: 14px;
+}
+
+.calc-finalidad-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.calc-finalidad-btn {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border);
+  background: var(--bg-card-hover);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.18s ease;
+}
+
+.calc-finalidad-btn strong {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.calc-finalidad-btn span {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.calc-finalidad-btn:hover {
+  border-color: var(--border-input);
+  background: var(--bg-card);
+}
+
+.calc-finalidad-btn.active {
+  border-color: #16a34a;
+  background: #f0fdf4;
+  box-shadow: 0 2px 8px rgba(22, 163, 74, 0.12);
+}
+
+.calc-finalidad-btn.active strong {
+  color: #15803d;
+}
+
+.calc-finalidad-btn.active span {
+  color: #166534;
+}
+
+/* ── Estimador de Ciclos / Purga ── */
+.calc-ciclos-box {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  margin-top: 10px;
+  margin-bottom: 6px;
+}
+
+.calc-ciclos-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  user-select: none;
+  cursor: pointer;
+}
+
+.calc-ciclos-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.calc-ciclos-toggle-link {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #16a34a;
+}
+
+.calc-ciclos-body {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-light);
+}
+
+.calc-ciclos-inputs-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.calc-ciclos-inputs-grid label {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+
+.calc-ciclos-result.ok {
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  border-radius: var(--radius-xs);
+  padding: 8px 10px;
+  margin-top: 6px;
+}
+
+.calc-ciclos-stat-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.calc-ciclos-stat-row strong {
+  color: #15803d;
+  font-weight: 900;
+}
+
+.calc-ciclos-sep {
+  color: var(--text-muted);
+}
+
+.calc-ciclos-desc {
+  margin: 4px 0 0 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.calc-ciclos-hint {
+  margin: 4px 0 0 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* ── Autonomía de Garrafa ── */
+.calc-garrafa-autonomia-box {
+  margin-top: 14px;
+  padding: 12px 14px;
+  background: rgba(22, 163, 74, 0.08);
+  border: 1px solid rgba(22, 163, 74, 0.22);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.calc-garrafa-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.calc-garrafa-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #15803d;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.calc-garrafa-chips {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.calc-garrafa-chip {
+  padding: 3px 8px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.calc-garrafa-chip:hover {
+  background: #f1f5f9;
+  border-color: #16a34a;
+}
+
+.calc-garrafa-chip.active {
+  background: #16a34a;
+  border-color: #16a34a;
+  color: #ffffff;
+}
+
+.calc-garrafa-stat-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.calc-garrafa-stat .stat-lbl {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  font-weight: 600;
+  margin-right: 6px;
+}
+
+.calc-garrafa-stat .stat-val {
+  font-size: 1.15rem;
+  font-weight: 900;
+  color: #15803d;
+}
+
+.calc-garrafa-resto {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.calc-garrafa-recom {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: #166534;
+  line-height: 1.35;
+  background: rgba(255, 255, 255, 0.65);
+  padding: 6px 8px;
+  border-radius: var(--radius-xs);
+}
+
+.calc-garrafa-recom svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* ── Dark mode para nuevos componentes ── */
+[data-theme='dark'] .calc-producto-btn.active {
+  background: rgba(20, 83, 45, 0.25);
+  border-color: #16a34a;
+}
+[data-theme='dark'] .calc-producto-btn.active .calc-prod-btn-head strong {
+  color: #4ade80;
+}
+[data-theme='dark'] .calc-producto-btn.active span {
+  color: #86efac;
+}
+
+[data-theme='dark'] .calc-prod-nota-discreta {
+  background: rgba(20, 83, 45, 0.25);
+  color: #86efac;
+  border-left-color: #4ade80;
+}
+[data-theme='dark'] .calc-prod-nota-discreta svg {
+  color: #4ade80;
+}
+
+[data-theme='dark'] .calc-finalidad-btn.active {
+  background: rgba(20, 83, 45, 0.25);
+  border-color: #16a34a;
+}
+[data-theme='dark'] .calc-finalidad-btn.active strong {
+  color: #4ade80;
+}
+[data-theme='dark'] .calc-finalidad-btn.active span {
+  color: #86efac;
+}
+
+[data-theme='dark'] .calc-ciclos-box {
+  background: var(--bg-card);
+  border-color: var(--border);
+}
+[data-theme='dark'] .calc-ciclos-result.ok {
+  background: rgba(20, 83, 45, 0.25);
+  border-color: #15803d;
+}
+[data-theme='dark'] .calc-ciclos-stat-row strong {
+  color: #4ade80;
+}
+
+[data-theme='dark'] .calc-garrafa-autonomia-box {
+  background: rgba(20, 83, 45, 0.22);
+  border-color: rgba(74, 222, 128, 0.25);
+}
+[data-theme='dark'] .calc-garrafa-title {
+  color: #4ade80;
+}
+[data-theme='dark'] .calc-garrafa-stat .stat-val {
+  color: #4ade80;
+}
+[data-theme='dark'] .calc-garrafa-recom {
+  background: rgba(0, 0, 0, 0.35);
+  color: #86efac;
+}
+[data-theme='dark'] .calc-garrafa-chip.active {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+/* ── Responsive ── */
+@media (max-width: 650px) {
+  .calc-producto-selector {
+    grid-template-columns: 1fr;
+  }
+  .calc-finalidad-toggle {
+    grid-template-columns: 1fr;
+  }
+  .calc-ciclos-inputs-grid {
+    grid-template-columns: 1fr;
+  }
+}

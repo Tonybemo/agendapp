@@ -261,10 +261,48 @@ const NORMATIVA_DATA = [
 const Calculadora = () => {
   const [activeTab, setActiveTab] = useState('hipoclorito');
 
-  // ── ESTADO 5: Biocida No Oxidante (Ferrocid 8583) ──────────────────
+  // ── ESTADO 5: Dosificación en Torres (Ferrocid 8583 / Aktiphos 645 D / Manual) ──
+  const [productoTorre, setProductoTorre] = useState('ferrocid'); // 'ferrocid' | 'aktiphos' | 'manual'
+  const [nombreProductoManual, setNombreProductoManual] = useState('');
+  const [finalidadAktiphos, setFinalidadAktiphos] = useState('mantenimiento'); // 'carga_inicial' | 'mantenimiento'
+  const [condAporte, setCondAporte] = useState(''); // µS/cm
+  const [condBalsa, setCondBalsa] = useState('');   // µS/cm
+  const [mostrarCiclos, setMostrarCiclos] = useState(true);
+  const [capacidadGarrafa, setCapacidadGarrafa] = useState(20); // Litros (10, 20, 25)
+
   const [ferrocidVolumen, setFerrocidVolumen] = useState(10); // m³
   const [ferrocidPpm, setFerrocidPpm] = useState(50);         // ppm objetivo
   const [ferrocidDensidad, setFerrocidDensidad] = useState(1.04); // g/cm³
+
+  const handleSelectProducto = (prod) => {
+    setProductoTorre(prod);
+    if (prod === 'ferrocid') {
+      setFerrocidPpm(50);
+      setFerrocidDensidad(1.04);
+    } else if (prod === 'aktiphos') {
+      setFerrocidPpm(25);
+      setFerrocidDensidad(1.15);
+    } else if (prod === 'manual') {
+      setFerrocidDensidad(1.00);
+      setFerrocidPpm(25);
+    }
+  };
+
+  // Estimador de ciclos de concentración y purga
+  const calculoCiclos = useMemo(() => {
+    const cAporte = parseFloat(condAporte) || 0;
+    const cBalsa = parseFloat(condBalsa) || 0;
+    if (cAporte > 0 && cBalsa > cAporte) {
+      const ciclos = cBalsa / cAporte;
+      const pctPurgaAporte = 100 / ciclos;
+      return {
+        valido: true,
+        ciclos: ciclos.toFixed(2),
+        pctPurgaAporte: pctPurgaAporte.toFixed(1),
+      };
+    }
+    return { valido: false };
+  }, [condAporte, condBalsa]);
 
   // ── ESTADO BOMBA FERROCID ───────────────────────────────────────────
   const [ferBombaTipo, setFerBombaTipo] = useState('seko');    // 'seko' | 'emec'
@@ -323,15 +361,35 @@ const Calculadora = () => {
     const v = parseFloat(ferrocidVolumen) || 0;    // m³ → 1 m³ = 1000 L = 1.000.000 mL
     const ppm = parseFloat(ferrocidPpm) || 0;      // mg/L = g/m³
     const rho = parseFloat(ferrocidDensidad) || 1; // g/cm³ = g/mL = kg/L
+    const garrafaL = parseFloat(capacidadGarrafa) || 20;
 
     // Masa de producto activo necesaria (gramos):
-    // ppm = mg/L → (ppm mg/L) × (v m³ × 1000 L/m³) = masa_mg → /1000 = masa_g
-    const masaGramos = ppm * v * 1000 / 1000; // simplifica: ppm × v (en g)
+    const masaGramos = ppm * v; // ppm × m³ = gramos
     // Volumen de producto comercial (mL):
-    // V_producto (mL) = masa_gramos / densidad (g/mL)
-    const volumenMl = masaGramos / rho;
+    const volumenMl = rho > 0 ? masaGramos / rho : 0;
     // Litros
     const volumenL = volumenMl / 1000;
+
+    // Autonomía de garrafa
+    let dosisCompletas = 0;
+    let restoLitros = '0.00';
+    let recomendacionReposicion = '';
+
+    if (volumenL > 0) {
+      dosisCompletas = Math.floor(garrafaL / volumenL);
+      const resto = Math.max(0, garrafaL - dosisCompletas * volumenL);
+      restoLitros = resto.toFixed(2);
+      if (dosisCompletas >= 5) {
+        recomendacionReposicion = 'Avisar y llevar repuesto al quedar 2–3 dosis para evitar aspirar aire en fondo de garrafa.';
+      } else if (dosisCompletas >= 2) {
+        recomendacionReposicion = 'Avisar y llevar repuesto al quedar 1 dosis para evitar descebado de bomba.';
+      } else if (dosisCompletas === 1) {
+        recomendacionReposicion = 'La garrafa rinde para 1 sola dosis completa. Mantener garrafa de repuesto lista.';
+      } else {
+        const garrafasReq = Math.ceil(volumenL / garrafaL);
+        recomendacionReposicion = `Una garrafa de ${garrafaL} L es insuficiente para una sola dosis completa (${volumenL >= 1 ? volumenL.toFixed(2) + ' L' : volumenMl.toFixed(0) + ' mL'}). Se requieren aprox. ${garrafasReq} garrafas.`;
+      }
+    }
 
     return {
       masaGramos: masaGramos.toFixed(1),
@@ -339,8 +397,12 @@ const Calculadora = () => {
       volumenL: volumenL.toFixed(3),
       volumenLDisplay: volumenL >= 1 ? volumenL.toFixed(2) : volumenMl.toFixed(0),
       unidad: volumenL >= 1 ? 'L' : 'mL',
+      garrafaL,
+      dosisCompletas,
+      restoLitros,
+      recomendacionReposicion,
     };
-  }, [ferrocidVolumen, ferrocidPpm, ferrocidDensidad]);
+  }, [ferrocidVolumen, ferrocidPpm, ferrocidDensidad, capacidadGarrafa]);
 
   // ── ESTADO 1: Hipoclorito & pH ──────────────────────────────────────
   const [volumenAgua, setVolumenAgua] = useState(100); // en m3
@@ -747,7 +809,7 @@ const Calculadora = () => {
           onClick={() => setActiveTab('ferrocid')}
         >
           <Bug size={16} />
-          <span>Biocida No Oxidante</span>
+          <span>Biocida & Antiincrustante</span>
         </button>
       </div>
 
@@ -2577,17 +2639,29 @@ const Calculadora = () => {
       )}
 
       {/* ────────────────────────────────────────────────────────────── */}
-      {/* TAB 6: BIOCIDA NO OXIDANTE – FERROCID 8583                    */}
+      {/* TAB 6: TRATAMIENTO DE TORRES (BIOCIDA & ANTIINCRUSTANTE)       */}
       {/* ────────────────────────────────────────────────────────────── */}
       {activeTab === 'ferrocid' && (
         <div className="calc-tab-pane animate-fade-in">
-          {/* Intro card */}
+          {/* Intro card adaptable al producto */}
           <div className="calc-intro-card">
             <div className="calc-intro-text">
-              <h3>Dosificación de Biocida No Oxidante (Ferrocid 8583)</h3>
-              <p>Cálculo para tratamientos de choque y mantenimiento con biocida de amplio espectro para control de biopelícula en torres de refrigeración.</p>
+              <h3>
+                {productoTorre === 'ferrocid' && 'Dosificación de Biocida No Oxidante (Ferrocid 8583)'}
+                {productoTorre === 'aktiphos' && 'Dosificación de Antiincrustante y Dispersante (Aktiphos 645 D)'}
+                {productoTorre === 'manual' && `Dosificación de Químico en Torres (${nombreProductoManual || 'Personalizado'})`}
+              </h3>
+              <p>
+                {productoTorre === 'ferrocid' && 'Cálculo para tratamientos de choque y mantenimiento con biocida de amplio espectro para control de biopelícula en torres de refrigeración.'}
+                {productoTorre === 'aktiphos' && 'Inhibidor de depósitos calcáreos y acondicionador de barros con fosfonatos para circuitos de refrigeración.'}
+                {productoTorre === 'manual' && 'Cálculo de volumen exacto de producto comercial a inyectar según volumen de agua, concentración objetivo (ppm) y densidad.'}
+              </p>
             </div>
-            <span className="calc-source-tag">Kurita / RD 487/2022</span>
+            <span className="calc-source-tag">
+              {productoTorre === 'ferrocid' && 'Kurita / RD 487/2022'}
+              {productoTorre === 'aktiphos' && 'Kurita / Antiincrustante'}
+              {productoTorre === 'manual' && 'Fórmula Estándar'}
+            </span>
           </div>
 
           <div className="calc-grid-2col">
@@ -2597,10 +2671,194 @@ const Calculadora = () => {
                 <Sliders size={18} color="#16a34a" /> Parámetros de la Instalación
               </h4>
 
+              {/* 1. Selector de Producto con Presets Inteligentes */}
+              <div className="calc-field-group">
+                <label style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: 8, display: 'block' }}>
+                  Producto químico a dosificar
+                </label>
+                <div className="calc-producto-selector">
+                  <button
+                    type="button"
+                    className={`calc-producto-btn ${productoTorre === 'ferrocid' ? 'active' : ''}`}
+                    onClick={() => handleSelectProducto('ferrocid')}
+                  >
+                    <div className="calc-prod-btn-head">
+                      <Bug size={16} />
+                      <strong>Ferrocid 8583</strong>
+                    </div>
+                    <span>Biocida no oxidante</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`calc-producto-btn ${productoTorre === 'aktiphos' ? 'active' : ''}`}
+                    onClick={() => handleSelectProducto('aktiphos')}
+                  >
+                    <div className="calc-prod-btn-head">
+                      <ShieldAlert size={16} />
+                      <strong>Aktiphos 645 D</strong>
+                    </div>
+                    <span>Antiincrustante</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`calc-producto-btn ${productoTorre === 'manual' ? 'active' : ''}`}
+                    onClick={() => handleSelectProducto('manual')}
+                  >
+                    <div className="calc-prod-btn-head">
+                      <FlaskConical size={16} />
+                      <strong>Otro producto</strong>
+                    </div>
+                    <span>Manual / libre</span>
+                  </button>
+                </div>
+
+                {/* Nota discreta para Ferrocid */}
+                {productoTorre === 'ferrocid' && (
+                  <div className="calc-prod-nota-discreta">
+                    <Info size={14} />
+                    <span>
+                      <strong>Tratamiento de choque periódico:</strong> no continuo diario. Debe dosificarse siempre en garrafa y línea de inyección separadas.
+                    </span>
+                  </div>
+                )}
+
+                {/* Controles y notas para Aktiphos 645 D */}
+                {productoTorre === 'aktiphos' && (
+                  <div className="calc-aktiphos-section">
+                    <label style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: 6, display: 'block' }}>
+                      Finalidad de la dosificación:
+                    </label>
+                    <div className="calc-finalidad-toggle">
+                      <button
+                        type="button"
+                        className={`calc-finalidad-btn ${finalidadAktiphos === 'carga_inicial' ? 'active' : ''}`}
+                        onClick={() => setFinalidadAktiphos('carga_inicial')}
+                      >
+                        <strong>Carga inicial</strong>
+                        <span>Volumen total del circuito</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`calc-finalidad-btn ${finalidadAktiphos === 'mantenimiento' ? 'active' : ''}`}
+                        onClick={() => setFinalidadAktiphos('mantenimiento')}
+                      >
+                        <strong>Mantenimiento diario</strong>
+                        <span>Por volumen de purga</span>
+                      </button>
+                    </div>
+
+                    <div className="calc-prod-nota-discreta" style={{ marginTop: 8 }}>
+                      <Info size={14} />
+                      <span>
+                        <strong>Líneas independientes:</strong> Mantener garrafas y líneas de inyección separadas de biocidas para evitar mezclas e incompatibilidades químicas.
+                      </span>
+                    </div>
+
+                    {/* Estimador opcional de Ciclos / Purga en modo mantenimiento */}
+                    {finalidadAktiphos === 'mantenimiento' && (
+                      <div className="calc-ciclos-box">
+                        <div
+                          className="calc-ciclos-header"
+                          onClick={() => setMostrarCiclos(!mostrarCiclos)}
+                        >
+                          <div className="calc-ciclos-title">
+                            <Activity size={15} color="#16a34a" />
+                            <span>Estimador de Ciclos / Purga (Opcional)</span>
+                          </div>
+                          <span className="calc-ciclos-toggle-link">
+                            {mostrarCiclos ? 'Plegar ▲' : 'Desplegar ▼'}
+                          </span>
+                        </div>
+
+                        {mostrarCiclos && (
+                          <div className="calc-ciclos-body animate-fade-in">
+                            <div className="calc-ciclos-inputs-grid">
+                              <div>
+                                <label>Conductividad aporte (µS/cm)</label>
+                                <div className="calc-input-wrapper">
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    placeholder="ej. 450"
+                                    value={condAporte}
+                                    onChange={(e) => setCondAporte(e.target.value)}
+                                    className="calc-main-input calc-main-input--green"
+                                    style={{ fontSize: '0.95rem', padding: '8px 50px 8px 10px' }}
+                                  />
+                                  <span className="calc-input-suffix" style={{ fontSize: '0.72rem' }}>µS/cm</span>
+                                </div>
+                              </div>
+
+                              <div>
+                                <label>Conductividad balsa (µS/cm)</label>
+                                <div className="calc-input-wrapper">
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    placeholder="ej. 1350"
+                                    value={condBalsa}
+                                    onChange={(e) => setCondBalsa(e.target.value)}
+                                    className="calc-main-input calc-main-input--green"
+                                    style={{ fontSize: '0.95rem', padding: '8px 50px 8px 10px' }}
+                                  />
+                                  <span className="calc-input-suffix" style={{ fontSize: '0.72rem' }}>µS/cm</span>
+                                </div>
+                              </div>
+                            </div>
+
+                            {calculoCiclos.valido ? (
+                              <div className="calc-ciclos-result ok">
+                                <div className="calc-ciclos-stat-row">
+                                  <span>Ciclos calculados:</span>
+                                  <strong>{calculoCiclos.ciclos} CC</strong>
+                                  <span className="calc-ciclos-sep">•</span>
+                                  <span>Tasa de purga:</span>
+                                  <strong>{calculoCiclos.pctPurgaAporte} % del aporte</strong>
+                                </div>
+                                <p className="calc-ciclos-desc">
+                                  Con <strong>{calculoCiclos.ciclos} CC</strong>, por cada 10 m³ de aporte diario se purgan aprox. <strong>{(10 / parseFloat(calculoCiclos.ciclos)).toFixed(1)} m³</strong>. Ajusta el volumen a tratar de abajo según este consumo estimado.
+                                </p>
+                              </div>
+                            ) : (
+                              <p className="calc-ciclos-hint">
+                                Introduce la conductividad de aporte y de balsa para estimar los ciclos y conocer la purga diaria orientativa.
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Input nombre producto para modo manual */}
+                {productoTorre === 'manual' && (
+                  <div style={{ marginBottom: 12 }}>
+                    <label style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4, display: 'block' }}>
+                      Nombre del producto comercial (opcional):
+                    </label>
+                    <input
+                      type="text"
+                      value={nombreProductoManual}
+                      onChange={(e) => setNombreProductoManual(e.target.value)}
+                      placeholder="ej. Inhibidor de Corrosión / Dispersante..."
+                      className="calc-main-input"
+                      style={{ fontSize: '0.95rem', padding: '8px 12px' }}
+                    />
+                  </div>
+                )}
+              </div>
+
               {/* Campo 1: Volumen */}
               <div className="calc-field-group">
                 <div className="calc-field-header">
-                  <label>Volumen total de agua a tratar</label>
+                  <label>
+                    {productoTorre === 'aktiphos' && finalidadAktiphos === 'mantenimiento'
+                      ? 'Volumen de purga / renovación diaria a tratar'
+                      : 'Volumen total de agua a tratar'}
+                  </label>
                   <span className="calc-unit-pill">{ferrocidVolumen} m³ ({Math.round(ferrocidVolumen * 1000)} L)</span>
                 </div>
                 <div className="calc-input-wrapper">
@@ -2631,7 +2889,9 @@ const Calculadora = () => {
               {/* Campo 2: Concentración / ppm objetivo */}
               <div className="calc-field-group">
                 <div className="calc-field-header">
-                  <label>Concentración deseada de Ferrocid 8583</label>
+                  <label>
+                    Concentración deseada de {productoTorre === 'ferrocid' ? 'Ferrocid 8583' : productoTorre === 'aktiphos' ? 'Aktiphos 645 D' : (nombreProductoManual || 'producto')}
+                  </label>
                   <span className="calc-unit-pill">{ferrocidPpm} ppm (mg/L)</span>
                 </div>
                 <div className="calc-input-wrapper">
@@ -2646,7 +2906,7 @@ const Calculadora = () => {
                   <span className="calc-input-suffix">ppm</span>
                 </div>
                 <div className="calc-chip-row">
-                  {[
+                  {productoTorre === 'ferrocid' && [
                     { label: '25 ppm – Mantenimiento preventivo', val: 25 },
                     { label: '50 ppm – Dosis estándar / habitual', val: 50 },
                     { label: '75 ppm – Choque medio', val: 75 },
@@ -2659,6 +2919,33 @@ const Calculadora = () => {
                       onClick={() => setFerrocidPpm(d.val)}
                     >
                       {d.label}
+                    </button>
+                  ))}
+
+                  {productoTorre === 'aktiphos' && [
+                    { label: '10 ppm – Dureza baja / aporte suave', val: 10 },
+                    { label: '25 ppm – Dosis estándar de control', val: 25 },
+                    { label: '35 ppm – Dureza media-alta', val: 35 },
+                    { label: '50 ppm – Condiciones severas / carga inicial', val: 50 },
+                  ].map(d => (
+                    <button
+                      key={d.val}
+                      type="button"
+                      className={`calc-chip-btn calc-chip-btn--green ${ferrocidPpm == d.val ? 'active' : ''}`}
+                      onClick={() => setFerrocidPpm(d.val)}
+                    >
+                      {d.label}
+                    </button>
+                  ))}
+
+                  {productoTorre === 'manual' && [10, 25, 50, 75, 100].map(v => (
+                    <button
+                      key={v}
+                      type="button"
+                      className={`calc-chip-btn calc-chip-btn--green ${ferrocidPpm == v ? 'active' : ''}`}
+                      onClick={() => setFerrocidPpm(v)}
+                    >
+                      {v} ppm
                     </button>
                   ))}
                 </div>
@@ -2675,8 +2962,8 @@ const Calculadora = () => {
                 <div className="calc-input-wrapper" style={{ marginTop: 8 }}>
                   <input
                     type="number"
-                    min="0.9"
-                    max="1.3"
+                    min="0.8"
+                    max="1.6"
                     step="0.01"
                     value={ferrocidDensidad}
                     onChange={(e) => setFerrocidDensidad(e.target.value)}
@@ -2691,6 +2978,13 @@ const Calculadora = () => {
                     onClick={() => setFerrocidDensidad(1.04)}
                   >
                     1,04 g/cm³ (Ferrocid 8583)
+                  </button>
+                  <button
+                    type="button"
+                    className={`calc-chip-btn calc-chip-btn--green ${parseFloat(ferrocidDensidad) === 1.15 ? 'active' : ''}`}
+                    onClick={() => setFerrocidDensidad(1.15)}
+                  >
+                    1,15 g/cm³ (Aktiphos 645 D)
                   </button>
                   <button
                     type="button"
@@ -2721,7 +3015,7 @@ const Calculadora = () => {
                   <strong>{calculoFerrocid.volumenLDisplay}</strong>
                   <span className="ferrocid-unit">{calculoFerrocid.unidad}</span>
                 </div>
-                {/* MEJORA 1: equivalencia mL ↔ L siempre visible */}
+                {/* Equivalencia mL ↔ L siempre visible */}
                 <div className="calc-ferrocid-equiv">
                   <span>
                     {calculoFerrocid.unidad === 'mL'
@@ -2730,7 +3024,7 @@ const Calculadora = () => {
                   </span>
                 </div>
                 <p className="calc-result-subtext">
-                  de Ferrocid 8583 para tratar <strong>{ferrocidVolumen} m³</strong> a <strong>{ferrocidPpm} ppm</strong> (densidad {ferrocidDensidad} g/cm³)
+                  de <strong>{productoTorre === 'ferrocid' ? 'Ferrocid 8583' : productoTorre === 'aktiphos' ? 'Aktiphos 645 D' : (nombreProductoManual || 'producto')}</strong> para tratar <strong>{ferrocidVolumen} m³</strong> a <strong>{ferrocidPpm} ppm</strong> (densidad {ferrocidDensidad} g/cm³)
                 </p>
 
                 <div className="calc-compare-row">
@@ -2743,9 +3037,48 @@ const Calculadora = () => {
                     <strong>{calculoFerrocid.masaGramos} g</strong>
                   </div>
                 </div>
+
+                {/* ── MEJORA: AUTONOMÍA DE GARRAFA ── */}
+                <div className="calc-garrafa-autonomia-box">
+                  <div className="calc-garrafa-header">
+                    <div className="calc-garrafa-title">
+                      <Layers size={14} color="#15803d" />
+                      <span>Autonomía de Garrafa</span>
+                    </div>
+                    <div className="calc-garrafa-chips">
+                      {[10, 20, 25].map(g => (
+                        <button
+                          key={g}
+                          type="button"
+                          className={`calc-garrafa-chip ${capacidadGarrafa === g ? 'active' : ''}`}
+                          onClick={() => setCapacidadGarrafa(g)}
+                        >
+                          {g} L
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="calc-garrafa-stat-row">
+                    <div className="calc-garrafa-stat">
+                      <span className="stat-lbl">Dosis completas por garrafa de {capacidadGarrafa} L:</span>
+                      <strong className="stat-val">{calculoFerrocid.dosisCompletas} dosis</strong>
+                    </div>
+                    {calculoFerrocid.dosisCompletas > 0 && (
+                      <span className="calc-garrafa-resto">
+                        (Sobrante residual: {calculoFerrocid.restoLitros} L)
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="calc-garrafa-recom">
+                    <AlertTriangle size={14} color="#166534" />
+                    <span>{calculoFerrocid.recomendacionReposicion}</span>
+                  </div>
+                </div>
               </div>
 
-              {/* ── MÓDULO BOMBA DOSIFICADORA – FERROCID ── */}
+              {/* ── MÓDULO BOMBA DOSIFICADORA (CONSERVADO Y ACTIVO) ── */}
               {(() => {
                 const ferVolL = parseFloat(calculoFerrocid.volumenL) || 0;
                 const rb = calcBomba(ferVolL, ferBombaCaudal, ferBombaEscala, ferBombaMinutos, ferBombaTipo);
@@ -2949,7 +3282,7 @@ const Calculadora = () => {
                 );
               })()}
 
-              {/* Tarjeta secundaria: Recomendación de aplicación */}
+              {/* Tarjeta secundaria: Recomendación de aplicación adaptable */}
               <div className="calc-diagnostic-card calc-ferrocid-recomendacion">
                 <div className="calc-diag-top">
                   <div className="calc-diag-icon">
@@ -2958,21 +3291,54 @@ const Calculadora = () => {
                   <div className="calc-diag-header">
                     <h4>Recomendación de Aplicación</h4>
                     <p>
-                      El Ferrocid 8583 actúa mejor mediante <strong>adición en choque o pulsos espaciados</strong> según el protocolo de Legionella (RD 487/2022). Verter directamente en la balsa de la torre con la bomba en circulación. No mezclar con oxidantes (cloro, bromo). Respetar los tiempos de contacto mínimos de <strong>4-6 horas</strong> antes de purga.
+                      {productoTorre === 'ferrocid' && (
+                        <>
+                          El Ferrocid 8583 actúa mejor mediante <strong>adición en choque o pulsos espaciados</strong> según el protocolo de Legionella (RD 487/2022). Verter directamente en la balsa de la torre con la bomba en circulación. No mezclar con oxidantes (cloro, bromo). Respetar los tiempos de contacto mínimos de <strong>4-6 horas</strong> antes de purga.
+                        </>
+                      )}
+                      {productoTorre === 'aktiphos' && (
+                        <>
+                          El Aktiphos 645 D es un antiincrustante y dispersante de barros formulado con fosfonatos orgánicos y polímeros. Debe inyectarse de forma <strong>continua o proporcional a la purga/renovación</strong>. Impide la precipitación de sales calcáreas y mantiene las superficies térmicas limpias.
+                        </>
+                      )}
+                      {productoTorre === 'manual' && (
+                        <>
+                          Verificar siempre la compatibilidad química y solubilidad del producto dosificado antes de la inyección. Mantener recipientes rotulados y calibrar las bombas con prueba de probeta periódicamente.
+                        </>
+                      )}
                     </p>
                   </div>
                 </div>
+
                 <div className="calc-acid-callout" style={{ borderColor: '#16a34a', background: 'rgba(22,163,74,0.07)' }}>
                   <ShieldAlert size={16} color="#15803d" />
                   <span style={{ color: '#14532d' }}>
-                    <strong>Límite máximo autorizado:</strong> No superar las concentraciones autorizadas en la ficha técnica y homologación del producto (consultar SDS Ferrocid 8583 – Kurita). Las dosis de choque no deben repetirse en intervalos inferiores a 72 h sin análisis microbiológico previo.
+                    {productoTorre === 'ferrocid' && (
+                      <>
+                        <strong>Límite máximo autorizado:</strong> No superar las concentraciones autorizadas en la ficha técnica y homologación del producto (consultar SDS Ferrocid 8583 – Kurita). Las dosis de choque no deben repetirse en intervalos inferiores a 72 h sin análisis microbiológico previo.
+                      </>
+                    )}
+                    {productoTorre === 'aktiphos' && (
+                      <>
+                        <strong>Control analítico en circuito:</strong> Mantener un residual de fosfonatos (PO4) según especificación técnica del fabricante (habitualmente 3–8 ppm PO4 en balsa). Verificar ciclos de concentración por conductividad periódicamente.
+                      </>
+                    )}
+                    {productoTorre === 'manual' && (
+                      <>
+                        <strong>Seguridad operativa:</strong> Utilizar EPIs adecuados para manipulación de productos químicos y verificar que la línea de dosificación cuenta con válvula antirretorno en el punto de inyección.
+                      </>
+                    )}
                   </span>
                 </div>
               </div>
 
-              {/* Tabla de referencia de concentraciones */}
+              {/* Tabla de referencia de concentraciones adaptable */}
               <div className="calc-ph-table-card">
-                <h5>Guía de Concentraciones de Ferrocid 8583</h5>
+                <h5>
+                  {productoTorre === 'ferrocid' && 'Guía de Concentraciones de Ferrocid 8583'}
+                  {productoTorre === 'aktiphos' && 'Guía de Concentraciones de Aktiphos 645 D'}
+                  {productoTorre === 'manual' && 'Guía Orientativa de Concentraciones'}
+                </h5>
                 <div className="calc-ph-mini-table">
                   {/* Encabezado */}
                   <div className="calc-ferrocid-table-header">
@@ -2981,7 +3347,8 @@ const Calculadora = () => {
                     <span>Frecuencia</span>
                     <span>Notas clave</span>
                   </div>
-                  {[
+
+                  {productoTorre === 'ferrocid' && [
                     {
                       ppm: 25,
                       proposito: 'Mantenimiento preventivo',
@@ -3008,6 +3375,88 @@ const Calculadora = () => {
                       proposito: 'Choque severo / biopelícula',
                       frecuencia: 'Urgente / no periódico',
                       nota: 'Recuentos > 100.000 UFC/mL o presencia confirmada de Legionella.',
+                      cls: 'bad',
+                    },
+                  ].map(row => (
+                    <div
+                      key={row.ppm}
+                      className={`calc-ph-row calc-ferrocid-row ${ferrocidPpm == row.ppm ? 'highlight' : ''}`}
+                    >
+                      <span className={`col-eff ${row.cls}`} style={{ fontWeight: 900 }}>{row.ppm} ppm</span>
+                      <span className="col-ph" style={{ fontWeight: 700 }}>{row.proposito}</span>
+                      <span className="col-factor">{row.frecuencia}</span>
+                      <span className="col-desc">{row.nota}</span>
+                    </div>
+                  ))}
+
+                  {productoTorre === 'aktiphos' && [
+                    {
+                      ppm: 10,
+                      proposito: 'Baja dureza / aporte suave',
+                      frecuencia: 'Continua',
+                      nota: 'Aguas de aporte descalcificadas o de baja mineralización (< 15 ºfH).',
+                      cls: 'opt',
+                    },
+                    {
+                      ppm: 25,
+                      proposito: 'Dosis estándar de control',
+                      frecuencia: 'Continua por purga',
+                      nota: 'Dosis de régimen recomendada para control óptimo de incrustaciones calcáreas.',
+                      cls: 'good',
+                    },
+                    {
+                      ppm: 35,
+                      proposito: 'Dureza media-alta / alto CC',
+                      frecuencia: 'Continua por purga',
+                      nota: 'Aguas duras (> 35 ºfH) o trabajo con ciclos de concentración elevados (> 4 CC).',
+                      cls: 'warn',
+                    },
+                    {
+                      ppm: 50,
+                      proposito: 'Carga inicial / alta severidad',
+                      frecuencia: 'Puntual / inicial',
+                      nota: 'Carga inicial en llenado de circuito o aguas de aporte muy incrustantes.',
+                      cls: 'bad',
+                    },
+                  ].map(row => (
+                    <div
+                      key={row.ppm}
+                      className={`calc-ph-row calc-ferrocid-row ${ferrocidPpm == row.ppm ? 'highlight' : ''}`}
+                    >
+                      <span className={`col-eff ${row.cls}`} style={{ fontWeight: 900 }}>{row.ppm} ppm</span>
+                      <span className="col-ph" style={{ fontWeight: 700 }}>{row.proposito}</span>
+                      <span className="col-factor">{row.frecuencia}</span>
+                      <span className="col-desc">{row.nota}</span>
+                    </div>
+                  ))}
+
+                  {productoTorre === 'manual' && [
+                    {
+                      ppm: 10,
+                      proposito: 'Dosificación baja / aditivos',
+                      frecuencia: 'Continua / periódica',
+                      nota: 'Concentración baja para acondicionadores o secuestrantes suaves.',
+                      cls: 'opt',
+                    },
+                    {
+                      ppm: 25,
+                      proposito: 'Dosis estándar media',
+                      frecuencia: 'Continua / choque',
+                      nota: 'Rango habitual para inhibidores, dispersantes o biocidas suaves.',
+                      cls: 'good',
+                    },
+                    {
+                      ppm: 50,
+                      proposito: 'Dosis media-alta',
+                      frecuencia: 'Semanal / purga',
+                      nota: 'Dosis típica de mantenimiento riguroso o biocidas de amplio espectro.',
+                      cls: 'warn',
+                    },
+                    {
+                      ppm: 100,
+                      proposito: 'Dosis de choque / hipertratamiento',
+                      frecuencia: 'Puntual de urgencia',
+                      nota: 'Tratamientos intensivos en situaciones de fouling o colonización.',
                       cls: 'bad',
                     },
                   ].map(row => (
