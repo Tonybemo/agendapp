@@ -167,6 +167,15 @@ const Calendario = () => {
     return Object.values(grouped).sort((a,b) => a.client.localeCompare(b.client));
   };
 
+  // Totales del mes visible (mini-tarjetas superiores)
+  const monthPrefix = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-`;
+  const monthEvents = rawEvents.filter(e => e.date && e.date.startsWith(monthPrefix));
+  const monthTotals = {
+    services: monthEvents.length,
+    clients: new Set(monthEvents.map(e => e.client)).size,
+    days: new Set(monthEvents.map(e => e.date)).size,
+  };
+
   const daysInMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate();
   const firstDayOfMonth = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1).getDay();
   const startOffset = firstDayOfMonth === 0 ? 6 : firstDayOfMonth - 1;
@@ -207,7 +216,7 @@ const Calendario = () => {
       cells.push(
         <div
           key={d}
-          className={`cal-cell ${isSelected ? 'selected' : ''} ${isToday ? 'today' : ''}`}
+          className={`cal-cell ${grouped.length > 0 ? 'has-data' : ''} ${isSelected ? 'selected' : ''} ${isToday ? 'today' : ''}`}
           onClick={() => {
             setSelectedDate({ day: d, grouped });
             setSelectedDetailGroup(null);
@@ -259,19 +268,39 @@ const Calendario = () => {
       <div className="cal-layout">
         {/* Main Calendar */}
         <div className="cal-main-panel">
-          <div className="cal-controls">
-            <h2>{monthNames[currentDate.getMonth()]} {currentDate.getFullYear()}</h2>
-            <div className="cal-nav">
-              <button className="cal-nav-btn" onClick={handlePrev}><ChevronLeft size={20}/></button>
-              <button className={`cal-nav-btn ${viewMode === 'mes' ? 'active' : ''}`} onClick={() => setViewMode('mes')}>Mes</button>
-              <button className={`cal-nav-btn ${viewMode === 'semana' ? 'active' : ''}`} onClick={() => setViewMode('semana')}>Semana</button>
-              <button className="cal-nav-btn" onClick={handleNext}><ChevronRight size={20}/></button>
+          {/* Barra de mes */}
+          <div className="cal-month-bar">
+            <button className="cal-month-arrow" onClick={handlePrev} aria-label="Anterior"><ChevronLeft size={20}/></button>
+            <div className="cal-month-center">
+              <span className="cal-month-label">{monthNames[currentDate.getMonth()]} {currentDate.getFullYear()}</span>
+              <div className="cal-view-toggle">
+                <button className={`cal-view-btn ${viewMode === 'mes' ? 'active' : ''}`} onClick={() => setViewMode('mes')}>Mes</button>
+                <button className={`cal-view-btn ${viewMode === 'semana' ? 'active' : ''}`} onClick={() => setViewMode('semana')}>Semana</button>
+              </div>
+            </div>
+            <button className="cal-month-arrow" onClick={handleNext} aria-label="Siguiente"><ChevronRight size={20}/></button>
+          </div>
+
+          {/* Mini-tarjetas pastel: totales del mes */}
+          <div className="cal-stats">
+            <div className="cal-stat blue">
+              <div className="cal-stat-head"><span className="cal-stat-dot"></span><span className="cal-stat-label">Servicios</span></div>
+              <p className="cal-stat-value">{monthTotals.services}</p>
+            </div>
+            <div className="cal-stat green">
+              <div className="cal-stat-head"><span className="cal-stat-dot"></span><span className="cal-stat-label">Clientes</span></div>
+              <p className="cal-stat-value">{monthTotals.clients}</p>
+            </div>
+            <div className="cal-stat amber">
+              <div className="cal-stat-head"><span className="cal-stat-dot"></span><span className="cal-stat-label">Días activos</span></div>
+              <p className="cal-stat-value">{monthTotals.days}</p>
             </div>
           </div>
 
+          {/* Tarjeta principal del calendario */}
           <div className="cal-grid">
             <div className="cal-weekdays">
-              <span>LUN</span><span>MAR</span><span>MIE</span><span>JUE</span><span>VIE</span><span>SAB</span><span>DOM</span>
+              <span>LUN</span><span>MAR</span><span>MIÉ</span><span>JUE</span><span>VIE</span><span>SÁB</span><span>DOM</span>
             </div>
             <div className="cal-cells">
               {renderCells()}
