@@ -80,6 +80,9 @@ function AppContent() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/dashboard" element={<Navigate to="/" replace />} />
           <Route path="/aquapp" element={<Aquapp />} />
+          <Route path="/muestras" element={<Aquapp initialTab="historial" />} />
+          <Route path="/torres" element={<Aquapp initialTab="torres" />} />
+          <Route path="/tratamientos" element={<Aquapp initialTab="tratamientos" />} />
           <Route path="/avisomap" element={<Avisomap />} />
           <Route path="/calendario" element={<Calendario />} />
           <Route path="/calculadora" element={<Calculadora />} />

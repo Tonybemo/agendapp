@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, CalendarCheck, Droplet, MapPin, BookOpen, Clock, Menu, X, BarChart2, Calendar as CalendarIcon, Database, ArrowLeft, LogOut, LogIn, Bell, CheckCircle2, Moon, Sun, Calculator, QrCode, Type } from 'lucide-react';
+import { LayoutDashboard, CalendarCheck, Droplet, MapPin, BookOpen, Clock, Menu, X, BarChart2, Calendar as CalendarIcon, Database, ArrowLeft, LogOut, LogIn, Bell, CheckCircle2, Moon, Sun, Calculator, QrCode, Type, Factory, FlaskConical } from 'lucide-react';
 import UniversalForm from './UniversalForm';
 import OfflineBanner from './OfflineBanner';
 import BarcodeScannerModal from './BarcodeScannerModal';
@@ -169,7 +169,9 @@ const Layout = ({ children }) => {
   const navItems = [
     { path: '/', label: 'Dashboard', icon: <LayoutDashboard size={20} />, public: true },
     { path: '/calendario', label: 'Calendario Global', icon: <CalendarIcon size={20} />, public: true },
-    { path: '/aquapp', label: 'Muestras y Tratamientos', icon: <Droplet size={20} />, public: true },
+    { path: '/muestras', label: 'Muestras', icon: <Droplet size={20} />, public: true },
+    { path: '/torres', label: 'Torres', icon: <Factory size={20} />, public: true },
+    { path: '/tratamientos', label: 'Tratamientos', icon: <FlaskConical size={20} />, public: true },
     { path: '/avisomap', label: 'Avisos Mapfre', icon: <MapPin size={20} />, public: true },
     { path: '/calculadora', label: 'Calculadora Técnica', icon: <Calculator size={20} />, public: true },
     { path: '/tareas', label: 'Tareas Mensuales', icon: <CalendarCheck size={20} />, public: false },
@@ -180,13 +182,6 @@ const Layout = ({ children }) => {
   ];
 
   const visibleNavItems = isAdmin ? navItems : navItems.filter(item => item.public);
-
-  const bottomNavItems = [
-    { path: '/', label: 'Dashboard', icon: <LayoutDashboard size={24} /> },
-    { path: '/aquapp', label: 'Aquapp', icon: <Droplet size={24} /> },
-    { path: '/calculadora', label: 'Calculadora', icon: <Calculator size={24} /> },
-    { path: '/calendario', label: 'Calendario', icon: <CalendarIcon size={24} /> },
-  ];
 
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
 
@@ -386,23 +381,6 @@ const Layout = ({ children }) => {
           {children}
         </div>
       </main>
-
-      {/* Mobile Bottom Nav */}
-      {isMobile && (
-        <nav className="bottom-nav">
-          {bottomNavItems.map((item) => (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              end={item.path === '/'}
-              className={({ isActive }) => `bottom-nav-link ${isActive ? 'active' : ''}`}
-            >
-              {item.icon}
-              <span className="bottom-nav-label">{item.label}</span>
-            </NavLink>
-          ))}
-        </nav>
-      )}
 
       {/* Overlay for mobile sidebar */}
       {isMobile && sidebarOpen && (

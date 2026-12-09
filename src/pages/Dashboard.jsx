@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Droplet, MapPin, Briefcase, CalendarCheck, ChevronRight, ChevronLeft,
   FlaskConical, Settings, Search, User, X, Navigation,
-  Calculator, BookOpen, Calendar, BarChart2
+  Calculator, BookOpen, Calendar, BarChart2, Factory
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { openMapsForClient } from '../utils/navigation';
@@ -15,7 +15,7 @@ const MONTH_NAMES = [
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
 ];
 
-const RING_CIRCUMFERENCE = 163.36;
+const RING_CIRCUMFERENCE = 131.95;
 
 const parseDateForSort = (fechaStr) => {
   if (!fechaStr) return new Date(0);
@@ -76,10 +76,10 @@ const buildSparkPaths = (vals) => {
 };
 
 const getPillMeta = (delta) => {
-  if (delta === null || delta === undefined) return { cls: 'flat', text: '— sin datos' };
-  if (delta > 0) return { cls: 'up', text: `↑ ${delta} vs mes ant.` };
-  if (delta < 0) return { cls: 'down', text: `↓ ${Math.abs(delta)} vs mes ant.` };
-  return { cls: 'flat', text: '= sin cambio' };
+  if (delta === null || delta === undefined) return { cls: 'flat', text: '—', title: 'Sin datos respecto al mes anterior' };
+  if (delta > 0) return { cls: 'up', text: `↑ ${delta}`, title: `↑ ${delta} respecto al mes anterior` };
+  if (delta < 0) return { cls: 'down', text: `↓ ${Math.abs(delta)}`, title: `↓ ${Math.abs(delta)} respecto al mes anterior` };
+  return { cls: 'flat', text: '= 0', title: 'Sin cambio respecto al mes anterior' };
 };
 
 const Dashboard = () => {
@@ -221,7 +221,7 @@ const Dashboard = () => {
     try {
       const [tratRes, muestrasRes, avisosRes, jornadasRes, tareasRes] = await Promise.all([
         supabase.from('aquapp_tratamientos').select('fecha'),
-        supabase.from('aquapp_muestras').select('fecha'),
+        supabase.from('aquapp_muestras').select('fecha, tipo_muestra'),
         supabase.from('avisomap_avisos').select('fecha'),
         supabase.from('workapp_jornadas').select('fecha, horas_calculadas, horas_extras'),
         supabase.from('tareas_programadas').select('mes, año, tareas_json'),
@@ -230,8 +230,12 @@ const Dashboard = () => {
       const prevYear = month === 0 ? year - 1 : year;
       const prevMonth = month === 0 ? 11 : month - 1;
 
+      const isTorreMuestra = (r) => (r.tipo_muestra || '').trim().toLowerCase() === 'torre';
+
       const allTrat = tratRes.data || [];
-      const allMuestras = muestrasRes.data || [];
+      const allMuestrasRaw = muestrasRes.data || [];
+      const allTorres = allMuestrasRaw.filter(isTorreMuestra);
+      const allMuestras = allMuestrasRaw.filter(r => !isTorreMuestra(r));
       const allAvisos = avisosRes.data || [];
 
       const trat = allTrat.filter(r => isInMonth(r.fecha, year, month));
@@ -239,6 +243,9 @@ const Dashboard = () => {
 
       const muestras = allMuestras.filter(r => isInMonth(r.fecha, year, month));
       const prevMuestras = allMuestras.filter(r => isInMonth(r.fecha, prevYear, prevMonth));
+
+      const torres = allTorres.filter(r => isInMonth(r.fecha, year, month));
+      const prevTorres = allTorres.filter(r => isInMonth(r.fecha, prevYear, prevMonth));
 
       const avisos = allAvisos.filter(r => isInMonth(r.fecha, year, month));
       const prevAvisos = allAvisos.filter(r => isInMonth(r.fecha, prevYear, prevMonth));
@@ -277,6 +284,9 @@ const Dashboard = () => {
         muestras: muestras.length,
         muestrasDelta: calcDelta(muestras.length, prevMuestras.length),
         muestrasSpark: buildSparkBuckets(muestras, year, month),
+        torres: torres.length,
+        torresDelta: calcDelta(torres.length, prevTorres.length),
+        torresSpark: buildSparkBuckets(torres, year, month),
         tratamientos: trat.length,
         tratamientosDelta: calcDelta(trat.length, prevTrat.length),
         tratamientosSpark: buildSparkBuckets(trat, year, month),
@@ -330,21 +340,33 @@ const Dashboard = () => {
       delta: monthStats ? monthStats.muestrasDelta : null,
       spark: monthStats ? monthStats.muestrasSpark : [],
       icon: <Droplet size={18} strokeWidth={2} />,
-      path: '/aquapp',
+      path: '/muestras',
       accentVar: 'var(--b-muestras)',
       delay: '.02s'
     },
     {
+      id: 'torres',
+      label: 'Torres',
+      caption: 'Control mensual de torres',
+      value: monthStats ? monthStats.torres : null,
+      delta: monthStats ? monthStats.torresDelta : null,
+      spark: monthStats ? monthStats.torresSpark : [],
+      icon: <Factory size={18} strokeWidth={2} />,
+      path: '/torres',
+      accentVar: 'var(--b-torres)',
+      delay: '.04s'
+    },
+    {
       id: 'tratamientos',
       label: 'Tratamientos',
-      caption: 'Desinfección, limpiezas y torres',
+      caption: 'Desinfección y limpiezas',
       value: monthStats ? monthStats.tratamientos : null,
       delta: monthStats ? monthStats.tratamientosDelta : null,
       spark: monthStats ? monthStats.tratamientosSpark : [],
       icon: <FlaskConical size={18} strokeWidth={2} />,
-      path: '/aquapp?tab=tratamientos',
+      path: '/tratamientos',
       accentVar: 'var(--b-trat)',
-      delay: '.05s'
+      delay: '.06s'
     },
     {
       id: 'avisomap',
@@ -516,10 +538,10 @@ const Dashboard = () => {
 
       {/* Rejilla Bento */}
       <section className="bento-grid">
-        {/* Fila 1: 3 tarjetas métricas con sparkline */}
+        {/* Fila 1: 4 tarjetas métricas con sparkline */}
         {metricCards.map(card => {
           const { line, fill } = buildSparkPaths(card.spark);
-          const pill = monthStats ? getPillMeta(card.delta) : { cls: 'flat', text: '...' };
+          const pill = monthStats ? getPillMeta(card.delta) : { cls: 'flat', text: '...', title: '' };
           const isEmpty = monthStats && card.spark.length === 0;
 
           return (
@@ -534,11 +556,13 @@ const Dashboard = () => {
             >
               <div className="bento-card-top">
                 <span className="bento-chip">{card.icon}</span>
-                <span className="bento-cat">{card.label}</span>
-                <span className={`bento-pill ${pill.cls}`}>{pill.text}</span>
+                <span className="bento-card-title">{card.label}</span>
               </div>
 
-              <div className="bento-value">{card.value !== null ? card.value : '—'}</div>
+              <div className="bento-value-row">
+                <div className="bento-value">{card.value !== null ? card.value : '—'}</div>
+                <span className={`bento-pill ${pill.cls}`} title={pill.title}>{pill.text}</span>
+              </div>
 
               <svg className="bento-spark" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">
                 {fill && <path className="bento-spark-fill" d={fill} />}
@@ -551,11 +575,11 @@ const Dashboard = () => {
           );
         })}
 
-        {/* Fila 2: Tareas + Workapp (solo admin) */}
+        {/* Fila 2: Tareas (mismo tamaño que KPI) + Workapp · Jornada (ancha) */}
         {isAdmin && (
           <>
             <article
-              className="bento-card bento-wide"
+              className="bento-card bento-metric bento-tareas-card"
               style={{ '--c': 'var(--b-tareas)', '--d': '.11s' }}
               onClick={() => navigate('/tareas')}
               onKeyDown={(e) => handleCardKeyDown(e, '/tareas')}
@@ -564,35 +588,35 @@ const Dashboard = () => {
             >
               <div className="bento-card-top">
                 <span className="bento-chip"><CalendarCheck size={18} strokeWidth={2} /></span>
-                <span className="bento-cat">Tareas</span>
+                <span className="bento-card-title">Tareas</span>
               </div>
-              <div className="bento-wide-body">
+              <div className="bento-tareas-body">
                 <div className="bento-grow">
                   <div className="bento-value">
                     {monthStats ? monthStats.tareasCompletadas : '—'}
                   </div>
-                  <div className="bento-caption">
-                    {monthStats ? `de ${monthStats.tareasTotal} completadas` : 'Visitas mensuales'}
-                  </div>
                 </div>
                 <div className="bento-ringwrap" aria-label={`Progreso de tareas: ${tareasPct}%`}>
-                  <svg viewBox="0 0 64 64">
-                    <circle className="bento-ring-tr" cx="32" cy="32" r="26" />
+                  <svg viewBox="0 0 52 52">
+                    <circle className="bento-ring-tr" cx="26" cy="26" r="21" />
                     <circle
                       className="bento-ring-fg"
-                      cx="32"
-                      cy="32"
-                      r="26"
+                      cx="26"
+                      cy="26"
+                      r="21"
                       style={{ strokeDashoffset: ringOffset }}
                     />
                   </svg>
                   <b className="bento-ring-txt">{monthStats ? `${tareasPct}%` : '—'}</b>
                 </div>
               </div>
+              <div className="bento-caption">
+                {monthStats ? `de ${monthStats.tareasTotal} completadas` : 'Visitas mensuales'}
+              </div>
             </article>
 
             <article
-              className="bento-card bento-wide"
+              className="bento-card bento-jornada"
               style={{ '--c': 'var(--b-work)', '--d': '.14s' }}
               onClick={() => navigate('/workapp')}
               onKeyDown={(e) => handleCardKeyDown(e, '/workapp')}
@@ -601,7 +625,7 @@ const Dashboard = () => {
             >
               <div className="bento-card-top">
                 <span className="bento-chip"><Briefcase size={18} strokeWidth={2} /></span>
-                <span className="bento-cat-title">Workapp · Jornada</span>
+                <span className="bento-card-title">Workapp · Jornada</span>
                 <span className="bento-pill accent">
                   {monthStats
                     ? `${monthStats.jornadasDias} ${monthStats.jornadasDias === 1 ? 'día' : 'días'}`

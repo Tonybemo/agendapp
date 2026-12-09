@@ -1,6 +1,6 @@
 .uf-fab {
   position: fixed;
-  bottom: 106px;
+  bottom: 24px;
   right: 50%;
   transform: translateX(50%);
   width: auto;
@@ -48,7 +48,7 @@
 
 @media (max-width: 768px) {
   .uf-fab {
-    bottom: 100px;
+    bottom: 20px;
     right: 50%;
     transform: translateX(50%);
     height: 48px;

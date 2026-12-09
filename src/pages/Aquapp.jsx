@@ -31,12 +31,12 @@ const ColorMap = {
   Plagas: '#10b981'
 };
 
-const Aquapp = () => {
+const Aquapp = ({ initialTab }) => {
   const { isAdmin } = useAuth();
   const location = useLocation();
   const [activeTab, setActiveTab] = useState(() => {
     const params = new URLSearchParams(location.search);
-    const tab = params.get('tab');
+    const tab = initialTab || params.get('tab');
     return tab || 'historial';
   });
   const [currentView, setCurrentView] = useState('historial'); 
@@ -66,12 +66,10 @@ const Aquapp = () => {
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    const tab = params.get('tab');
-    if (tab) {
-      setActiveTab(tab);
-      setCurrentView('historial');
-    }
-  }, [location.search]);
+    const tab = initialTab || params.get('tab') || 'historial';
+    setActiveTab(tab);
+    setCurrentView('historial');
+  }, [initialTab, location.search]);
   
   // Supabase states
   const getMonthColor = (month) => {
@@ -901,7 +899,7 @@ const Aquapp = () => {
         </div>
 
         <div className="view-header">
-          <h2>Clientes ({filteredClients.length})</h2>
+          <h2>Muestras · Clientes ({filteredClients.length})</h2>
         </div>
 
         {offlinePendingCount > 0 && (
@@ -2722,20 +2720,6 @@ const Aquapp = () => {
 
   return (
     <div className="aquapp-container">
-      {currentView === 'historial' && (
-        <div className="aquapp-tabs" style={{overflowX: 'auto', display: 'flex', gap: '8px', paddingBottom: '8px'}}>
-          <button className={`tab-btn ${activeTab === 'historial' ? 'active' : ''}`} onClick={() => setActiveTab('historial')}>
-            <BookOpen size={20} /> <span>Historial</span>
-          </button>
-          <button className={`tab-btn ${activeTab === 'torres' ? 'active' : ''}`} onClick={() => setActiveTab('torres')}>
-            <Factory size={20} /> <span>Torres</span>
-          </button>
-          <button className={`tab-btn ${activeTab === 'tratamientos' ? 'active' : ''}`} onClick={() => { setActiveTab('tratamientos'); handleCargarTratamientos(); }}>
-            <Wind size={20} /> <span>Tratamientos</span>
-          </button>
-        </div>
-      )}
-
       <div className="aq-content">
         {currentView === 'historial' && activeTab === 'historial' && renderHistorial()}
         {currentView === 'historial' && activeTab === 'torres' && renderTorresTab()}
