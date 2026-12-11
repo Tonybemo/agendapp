@@ -3264,6 +3264,11 @@
   color: #b45309;
 }
 
+.aq-trat-subtab-badge.overdue {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
 .aq-trat-subtab-btn.active .aq-trat-subtab-badge {
   background: rgba(255, 255, 255, 0.24);
   color: #ffffff;
@@ -3355,6 +3360,12 @@
   border: 1px solid #fde68a;
 }
 
+.aq-cal-stat-badge.overdue {
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
 .aq-cal-jump-btn {
   padding: 5px 12px;
   border-radius: 999px;
@@ -3390,6 +3401,11 @@
   background: rgba(254, 243, 199, 0.25);
 }
 
+.aq-cal-banner-block.overdue-block {
+  border-color: rgba(239, 68, 68, 0.35);
+  background: rgba(254, 226, 226, 0.35);
+}
+
 .aq-cal-block-label {
   display: block;
   font-size: 0.74rem;
@@ -3402,6 +3418,10 @@
 
 .aq-cal-block-label.pending {
   color: #b45309;
+}
+
+.aq-cal-block-label.overdue {
+  color: #b91c1c;
 }
 
 .aq-cal-block-empty {
@@ -3770,6 +3790,12 @@
   border: 1.5px dashed #f59e0b;
 }
 
+.aq-cal-pill.is-overdue {
+  background: rgba(254, 226, 226, 0.6);
+  color: #991b1b;
+  border: 1.5px dashed #ef4444;
+}
+
 .aq-cal-pending-divider {
   display: flex;
   align-items: center;
@@ -3823,6 +3849,12 @@
   font-size: 0.82rem;
   font-weight: 600;
   border-bottom: 1px solid #fde68a;
+}
+
+.aq-cal-modal-pending-bar.overdue {
+  background: #fee2e2;
+  color: #991b1b;
+  border-bottom-color: #fecaca;
 }
 
 .aq-cal-modal-close {
@@ -3900,6 +3932,10 @@
   background: rgba(245, 158, 11, 0.1);
 }
 
+[data-theme='dark'] .aq-cal-banner-block.overdue-block {
+  background: rgba(239, 68, 68, 0.1);
+}
+
 [data-theme='dark'] .aq-cal-stat-badge.done {
   background: rgba(22, 163, 74, 0.2);
   color: #86efac;
@@ -3917,9 +3953,20 @@
   border-color: rgba(245, 158, 11, 0.4);
 }
 
+[data-theme='dark'] .aq-cal-stat-badge.overdue,
+[data-theme='dark'] .aq-trat-subtab-badge.overdue {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.4);
+}
+
 [data-theme='dark'] .aq-cal-block-label.pending,
 [data-theme='dark'] .aq-cal-pending-divider {
   color: #fbbf24;
+}
+
+[data-theme='dark'] .aq-cal-block-label.overdue {
+  color: #fca5a5;
 }
 
 [data-theme='dark'] .aq-cal-pill {
@@ -3934,10 +3981,22 @@
   border-color: rgba(245, 158, 11, 0.55);
 }
 
+[data-theme='dark'] .aq-cal-pill.is-overdue {
+  background: rgba(239, 68, 68, 0.14);
+  color: #fecaca;
+  border-color: rgba(239, 68, 68, 0.55);
+}
+
 [data-theme='dark'] .aq-cal-modal-pending-bar {
   background: rgba(245, 158, 11, 0.16);
   color: #fde68a;
   border-bottom-color: rgba(245, 158, 11, 0.3);
+}
+
+[data-theme='dark'] .aq-cal-modal-pending-bar.overdue {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fecaca;
+  border-bottom-color: rgba(239, 68, 68, 0.35);
 }
 
 [data-theme='dark'] .aq-cal-switch-track {

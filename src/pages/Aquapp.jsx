@@ -661,17 +661,19 @@ const Aquapp = ({ initialTab }) => {
       const group = getRenewalGroup(t.tipo_tratamiento);
       if (doneKeysInTargetYear.has(`${cKey}::${group}`)) return;
 
-      const dismissKey = `${targetYear}::${t.id}`;
-      if (dismissedRenewals[dismissKey]) return;
-
-      const dedupKey = `${mIdx}::${cKey}::${group}`;
+      // Deduplicar a nivel anual por (cliente, grupo), conservando el último del año anterior
+      const dedupKey = `${cKey}::${group}`;
       const existing = dedupMap.get(dedupKey);
-      if (!existing || getRecordDayNum(t.fecha) > getRecordDayNum(existing.fecha)) {
+      const tScore = mIdx * 100 + getRecordDayNum(t.fecha);
+      const existingScore = existing ? getRecordMonthIndex(existing.fecha) * 100 + getRecordDayNum(existing.fecha) : -1;
+      if (!existing || tScore > existingScore) {
         dedupMap.set(dedupKey, t);
       }
     });
 
     dedupMap.forEach(item => {
+      const dismissKey = `${targetYear}::${item.id}`;
+      if (dismissedRenewals[dismissKey]) return;
       const mIdx = getRecordMonthIndex(item.fecha);
       if (mIdx >= 0 && mIdx <= 11) {
         byMonth[mIdx].push(item);
@@ -736,11 +738,26 @@ const Aquapp = ({ initialTab }) => {
       .filter(t => getRecordYear(t.fecha) === nowYearStr && getRecordMonthIndex(t.fecha) === nowMonthIdx)
       .sort((a, b) => getRecordDayNum(a.fecha) - getRecordDayNum(b.fecha));
 
-    const pendingThisMonth = (computePendingRenewalsForYear(nowYear)[nowMonthIdx] || [])
+    const pendingByMonthNow = computePendingRenewalsForYear(nowYear);
+    const pendingThisMonth = (pendingByMonthNow[nowMonthIdx] || [])
       .sort((a, b) => (a.cliente_nombre || '').localeCompare(b.cliente_nombre || ''));
+
+    const overdueThisYear = [];
+    for (let m = 0; m < nowMonthIdx; m++) {
+      (pendingByMonthNow[m] || []).forEach(item => overdueThisYear.push(item));
+    }
+    overdueThisYear.sort((a, b) => {
+      const monthDiff = getRecordMonthIndex(a.fecha) - getRecordMonthIndex(b.fecha);
+      if (monthDiff !== 0) return monthDiff;
+      return (a.cliente_nombre || '').localeCompare(b.cliente_nombre || '');
+    });
 
     const prevYearTotalInMonth = tratamientosNoTorres.filter(
       t => getRecordYear(t.fecha) === String(nowYear - 1) && getRecordMonthIndex(t.fecha) === nowMonthIdx
+    ).length;
+
+    const prevYearTotalAll = tratamientosNoTorres.filter(
+      t => getRecordYear(t.fecha) === String(nowYear - 1)
     ).length;
 
     const calPrefix = `${calTratYear}::`;
@@ -752,7 +769,10 @@ const Aquapp = ({ initialTab }) => {
       monthName: MONTH_NAMES_FULL[nowMonthIdx],
       doneThisMonth,
       pendingThisMonth,
+      overdueThisYear,
+      totalAlertCount: overdueThisYear.length + pendingThisMonth.length,
       prevYearTotalInMonth,
+      prevYearTotalAll,
       dismissedCountForCalYear
     };
   }, [tratamientosNoTorres, inactiveClientKeys, dismissedRenewals, calTratYear]);
@@ -2144,7 +2164,9 @@ const Aquapp = ({ initialTab }) => {
       monthName: nowMonthName,
       doneThisMonth,
       pendingThisMonth,
+      overdueThisYear,
       prevYearTotalInMonth,
+      prevYearTotalAll,
       dismissedCountForCalYear
     } = currentMonthBannerData;
 
@@ -2157,7 +2179,7 @@ const Aquapp = ({ initialTab }) => {
 
     return (
       <div className="aq-cal-anual-wrap animate-fade-in">
-        {/* Panel destacado del Mes en Curso */}
+        {/* Panel destacado del Mes en Curso y Control Anual */}
         <div className="aq-cal-current-banner">
           <div className="aq-cal-banner-head">
             <div className="aq-cal-banner-title-group">
@@ -2167,23 +2189,29 @@ const Aquapp = ({ initialTab }) => {
                   Mes en curso: <strong>{nowMonthName} {nowYear}</strong>
                 </h3>
                 <p className="aq-cal-banner-sub">
-                  Resumen automático de tratamientos realizados este mes y renovaciones anuales de {nowMonthName} {nowYear - 1} (sin torres)
+                  Control anual de tratamientos (sin torres): comprueba si ya se hicieron en cualquier mes de {nowYear}
                 </p>
               </div>
             </div>
             <div className="aq-cal-banner-badges">
               <span className="aq-cal-stat-badge done">
-                <CheckCircle2 size={14} /> {doneThisMonth.length} {doneThisMonth.length === 1 ? 'realizado' : 'realizados'}
+                <CheckCircle2 size={14} /> {doneThisMonth.length} {doneThisMonth.length === 1 ? 'realizado' : 'realizados'} en {nowMonthName}
               </span>
-              {pendingThisMonth.length > 0 ? (
+              {overdueThisYear.length > 0 && (
+                <span className="aq-cal-stat-badge overdue">
+                  <AlertTriangle size={14} /> {overdueThisYear.length} sin hacer de meses previos
+                </span>
+              )}
+              {pendingThisMonth.length > 0 && (
                 <span className="aq-cal-stat-badge pending">
-                  <AlertTriangle size={14} /> {pendingThisMonth.length} por renovar de {nowYear - 1}
+                  <AlertTriangle size={14} /> {pendingThisMonth.length} {pendingThisMonth.length === 1 ? 'toca' : 'tocan'} en {nowMonthName}
                 </span>
-              ) : prevYearTotalInMonth > 0 ? (
+              )}
+              {overdueThisYear.length === 0 && pendingThisMonth.length === 0 && (prevYearTotalInMonth > 0 || prevYearTotalAll > 0) && (
                 <span className="aq-cal-stat-badge clear">
-                  <CheckCircle2 size={14} /> ¡Al día respecto a {nowYear - 1}!
+                  <CheckCircle2 size={14} /> ¡Todo al día en {nowYear}!
                 </span>
-              ) : null}
+              )}
               {calTratYear !== nowYear && (
                 <button
                   type="button"
@@ -2216,7 +2244,7 @@ const Aquapp = ({ initialTab }) => {
                           '--pill-border': theme.border,
                           '--pill-dot': theme.color
                         }}
-                        onClick={() => setSelectedCalTratModal({ item, isPendingRenewal: false, targetYear: nowYear })}
+                        onClick={() => setSelectedCalTratModal({ item, isPendingRenewal: false, isOverdue: false, targetYear: nowYear })}
                         title={`${item.cliente_nombre || 'Cliente'} · ${theme.label} · ${formatDisplayDate(item.fecha)}`}
                       >
                         <span className="aq-cal-pill-dot" />
@@ -2228,6 +2256,35 @@ const Aquapp = ({ initialTab }) => {
                 </div>
               )}
             </div>
+
+            {overdueThisYear.length > 0 && (
+              <div className="aq-cal-banner-block overdue-block">
+                <span className="aq-cal-block-label overdue">
+                  Sin hacer todavía en {nowYear} (de meses anteriores de {nowYear - 1})
+                </span>
+                <div className="aq-cal-banner-pills">
+                  {overdueThisYear.map(item => {
+                    const theme = getTratamientoTheme(item.tipo_tratamiento);
+                    const prevMonthIdx = getRecordMonthIndex(item.fecha);
+                    const prevMonthAbbr = prevMonthIdx >= 0 ? getMonthAbbr(MONTH_NAMES_FULL[prevMonthIdx]) : '';
+                    return (
+                      <button
+                        key={`banner-overdue-${item.id}`}
+                        type="button"
+                        className="aq-cal-pill is-overdue"
+                        style={{ '--pill-dot': theme.color }}
+                        onClick={() => setSelectedCalTratModal({ item, isPendingRenewal: true, isOverdue: true, targetYear: nowYear })}
+                        title={`Realizado el ${formatDisplayDate(item.fecha)} (${theme.label}). Aún sin registrar en ${nowYear}. Pulsa para ver u omitir`}
+                      >
+                        <span className="aq-cal-pill-dot" />
+                        <span className="aq-cal-pill-name">{item.cliente_nombre || 'Cliente'}</span>
+                        <span className="aq-cal-pill-meta">{prevMonthAbbr} {String(nowYear - 1).slice(-2)}'</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {pendingThisMonth.length > 0 && (
               <div className="aq-cal-banner-block pending-block">
@@ -2243,7 +2300,7 @@ const Aquapp = ({ initialTab }) => {
                         type="button"
                         className="aq-cal-pill is-pending"
                         style={{ '--pill-dot': theme.color }}
-                        onClick={() => setSelectedCalTratModal({ item, isPendingRenewal: true, targetYear: nowYear })}
+                        onClick={() => setSelectedCalTratModal({ item, isPendingRenewal: true, isOverdue: false, targetYear: nowYear })}
                         title={`Realizado el ${formatDisplayDate(item.fecha)} (${theme.label}). Pulsa para ver o marcar como hecho por compañero`}
                       >
                         <span className="aq-cal-pill-dot" />
@@ -2518,9 +2575,9 @@ const Aquapp = ({ initialTab }) => {
           >
             <CalendarDays size={15} />
             <span>Calendario Anual</span>
-            {currentMonthBannerData.pendingThisMonth.length > 0 && (
-              <span className="aq-trat-subtab-badge pending">
-                {currentMonthBannerData.pendingThisMonth.length}
+            {currentMonthBannerData.totalAlertCount > 0 && (
+              <span className={`aq-trat-subtab-badge ${currentMonthBannerData.overdueThisYear.length > 0 ? 'overdue' : 'pending'}`}>
+                {currentMonthBannerData.totalAlertCount}
               </span>
             )}
           </button>
@@ -3385,7 +3442,7 @@ const Aquapp = ({ initialTab }) => {
 
       {/* Modal Detalle de Pastilla del Calendario Anual */}
       {selectedCalTratModal && (() => {
-        const { item, isPendingRenewal, targetYear } = selectedCalTratModal;
+        const { item, isPendingRenewal, isOverdue, targetYear } = selectedCalTratModal;
         const theme = getTratamientoTheme(item.tipo_tratamiento);
         const IconComponent = theme.icon;
         const motStyle = getMotivoStyle(item.motivo);
@@ -3393,6 +3450,8 @@ const Aquapp = ({ initialTab }) => {
         const displayTime = item.hora ? item.hora.substring(0, 5) : '-';
         const { antes, despues, cleanNotas } = parseTratamientoFotos(item);
         const prevYearLabel = getRecordYear(item.fecha);
+        const prevMonthIdx = getRecordMonthIndex(item.fecha);
+        const prevMonthLabel = prevMonthIdx >= 0 ? MONTH_NAMES_FULL[prevMonthIdx] : '';
 
         return (
           <div
@@ -3401,10 +3460,12 @@ const Aquapp = ({ initialTab }) => {
           >
             <div className="aq-cal-modal-card" onClick={(e) => e.stopPropagation()}>
               {isPendingRenewal && (
-                <div className="aq-cal-modal-pending-bar">
+                <div className={`aq-cal-modal-pending-bar ${isOverdue ? 'overdue' : ''}`}>
                   <AlertTriangle size={15} />
                   <span>
-                    Referencia de <strong>{prevYearLabel}</strong> · Pendiente de renovar en <strong>{targetYear}</strong>
+                    {isOverdue
+                      ? <>Sin hacer todavía en <strong>{targetYear}</strong> · Último: <strong>{prevMonthLabel} {prevYearLabel}</strong></>
+                      : <>Referencia de <strong>{prevYearLabel}</strong> · Pendiente de renovar en <strong>{targetYear}</strong></>}
                   </span>
                 </div>
               )}
