@@ -3213,3 +3213,769 @@
   border-radius: 4px;
 }
 
+/* ========================================================================
+   SUB-PESTAÑA CALENDARIO ANUAL DE TRATAMIENTOS
+   ======================================================================== */
+
+.aq-trat-subtabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  margin-bottom: 18px;
+  box-shadow: var(--shadow-xs, 0 1px 2px rgba(0, 0, 0, 0.04));
+}
+
+.aq-trat-subtab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.aq-trat-subtab-btn:hover {
+  color: var(--text-main);
+  background: var(--bg-main);
+}
+
+.aq-trat-subtab-btn.active {
+  background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(79, 70, 229, 0.28);
+}
+
+.aq-trat-subtab-badge {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.aq-trat-subtab-btn.active .aq-trat-subtab-badge {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.aq-cal-anual-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* Banner del Mes en Curso */
+.aq-cal-current-banner {
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.06) 0%, rgba(14, 165, 233, 0.06) 100%), var(--bg-card);
+  border: 1.5px solid rgba(99, 102, 241, 0.28);
+  border-radius: var(--radius-lg, 16px);
+  padding: 16px 18px;
+  box-shadow: var(--shadow-sm);
+}
+
+.aq-cal-banner-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.aq-cal-banner-title-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.aq-cal-banner-pulse {
+  width: 10px;
+  height: 10px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: #4f46e5;
+  box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.18);
+  flex-shrink: 0;
+}
+
+.aq-cal-banner-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.aq-cal-banner-sub {
+  margin: 2px 0 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.aq-cal-banner-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.aq-cal-stat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.aq-cal-stat-badge.done {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.aq-cal-stat-badge.clear {
+  background: #d1fae5;
+  color: #047857;
+}
+
+.aq-cal-stat-badge.pending {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.aq-cal-jump-btn {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid #6366f1;
+  background: var(--bg-card);
+  color: #4f46e5;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.aq-cal-jump-btn:hover {
+  background: #4f46e5;
+  color: #ffffff;
+}
+
+.aq-cal-banner-columns {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.aq-cal-banner-block {
+  background: var(--bg-main);
+  border: 1px solid var(--border-light, var(--border));
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.aq-cal-banner-block.pending-block {
+  border-color: rgba(245, 158, 11, 0.35);
+  background: rgba(254, 243, 199, 0.25);
+}
+
+.aq-cal-block-label {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.aq-cal-block-label.pending {
+  color: #b45309;
+}
+
+.aq-cal-block-empty {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.aq-cal-banner-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+/* Barra de Controles del Calendario */
+.aq-cal-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 16px);
+  padding: 14px 16px;
+  box-shadow: var(--shadow-xs, 0 1px 2px rgba(0, 0, 0, 0.04));
+}
+
+.aq-cal-controls-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.aq-cal-year-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.aq-cal-year-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-main);
+  color: var(--text-main);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.aq-cal-year-arrow:hover {
+  border-color: #6366f1;
+  color: #4f46e5;
+}
+
+.aq-cal-year-display {
+  font-size: 1.25rem;
+  font-weight: 900;
+  color: var(--text-main);
+  min-width: 54px;
+  text-align: center;
+  letter-spacing: -0.02em;
+}
+
+.aq-cal-year-quick {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-left: 4px;
+}
+
+.aq-cal-toggles-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Toggle Switch */
+.aq-cal-toggle-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  user-select: none;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--bg-main);
+  border: 1px solid var(--border);
+  transition: border-color 0.2s ease;
+}
+
+.aq-cal-toggle-switch:hover {
+  border-color: #f59e0b;
+}
+
+.aq-cal-toggle-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.aq-cal-switch-track {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  transition: background-color 0.2s ease;
+  flex-shrink: 0;
+}
+
+.aq-cal-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 0.2s ease;
+}
+
+.aq-cal-toggle-switch input:checked + .aq-cal-switch-track {
+  background: #f59e0b;
+}
+
+.aq-cal-toggle-switch input:checked + .aq-cal-switch-track .aq-cal-switch-thumb {
+  transform: translateX(16px);
+}
+
+.aq-cal-toggle-text {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.aq-cal-restore-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px dashed var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.aq-cal-restore-btn:hover {
+  color: var(--text-main);
+  border-color: var(--text-muted);
+  background: var(--bg-main);
+}
+
+.aq-cal-controls-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-light, var(--border));
+}
+
+.aq-cal-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.aq-cal-search {
+  max-width: 280px;
+  min-width: 210px;
+}
+
+/* Cuadrícula de los 12 Meses */
+.aq-cal-year-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.aq-cal-month-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--month-accent, #4f46e5);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: var(--shadow-xs, 0 1px 3px rgba(0, 0, 0, 0.05));
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.aq-cal-month-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.aq-cal-month-card.is-current-month {
+  border-color: #4f46e5;
+  border-top-color: #4f46e5;
+  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.18), var(--shadow-sm);
+}
+
+.aq-cal-month-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bg-main);
+  border-bottom: 1px solid var(--border-light, var(--border));
+}
+
+.aq-cal-month-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.aq-cal-month-name {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text-main);
+  letter-spacing: -0.01em;
+}
+
+.aq-cal-now-badge {
+  font-size: 0.62rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #4f46e5;
+  color: #ffffff;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.aq-cal-month-counters {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.aq-cal-month-count {
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+.aq-cal-month-count.has-items {
+  background: var(--month-accent, #4f46e5);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.aq-cal-month-pending-count {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.aq-cal-month-body {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 112px;
+  max-height: 270px;
+  overflow-y: auto;
+}
+
+.aq-cal-month-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  color: var(--text-faint, var(--text-muted));
+  font-style: italic;
+  text-align: center;
+  padding: 16px 6px;
+}
+
+/* Pastillas de tratamiento */
+.aq-cal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  max-width: 100%;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--pill-border, var(--border));
+  background: var(--pill-bg, #eef2ff);
+  color: var(--pill-color, #3730a3);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
+}
+
+.aq-cal-banner-pills .aq-cal-pill {
+  width: auto;
+  max-width: 240px;
+}
+
+.aq-cal-pill:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.08);
+  filter: brightness(0.98);
+}
+
+.aq-cal-pill-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--pill-dot, #4f46e5);
+  flex-shrink: 0;
+}
+
+.aq-cal-pill-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aq-cal-pill-meta {
+  font-size: 0.68rem;
+  font-weight: 800;
+  opacity: 0.8;
+  flex-shrink: 0;
+}
+
+.aq-cal-pill.is-pending {
+  background: rgba(254, 243, 199, 0.55);
+  color: #92400e;
+  border: 1.5px dashed #f59e0b;
+}
+
+.aq-cal-pending-divider {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 2px 0;
+  font-size: 0.66rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #b45309;
+}
+
+.aq-cal-pending-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(245, 158, 11, 0.35);
+}
+
+/* Modal de Detalle al clicar una pastilla */
+.aq-cal-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.aq-cal-modal-card {
+  width: 100%;
+  max-width: 480px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.35);
+}
+
+.aq-cal-modal-pending-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.82rem;
+  font-weight: 600;
+  border-bottom: 1px solid #fde68a;
+}
+
+.aq-cal-modal-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.aq-cal-modal-close:hover {
+  background: #fee2e2;
+  color: #ef4444;
+  border-color: #fecaca;
+}
+
+.aq-cal-modal-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-light, var(--border));
+}
+
+.aq-cal-modal-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.aq-cal-modal-btn.primary {
+  background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+  color: #ffffff;
+  border: none;
+  box-shadow: 0 3px 10px rgba(79, 70, 229, 0.25);
+}
+
+.aq-cal-modal-btn.primary:hover {
+  filter: brightness(1.06);
+}
+
+.aq-cal-modal-btn.secondary {
+  background: var(--bg-main);
+  color: var(--text-main);
+  border: 1px solid var(--border);
+}
+
+.aq-cal-modal-btn.secondary:hover {
+  border-color: var(--text-muted);
+}
+
+/* Dark Theme Adjustments */
+[data-theme='dark'] .aq-cal-current-banner {
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.14) 0%, rgba(14, 165, 233, 0.1) 100%), var(--bg-card);
+  border-color: rgba(129, 140, 248, 0.35);
+}
+
+[data-theme='dark'] .aq-cal-banner-block.pending-block {
+  background: rgba(245, 158, 11, 0.1);
+}
+
+[data-theme='dark'] .aq-cal-stat-badge.done {
+  background: rgba(22, 163, 74, 0.2);
+  color: #86efac;
+}
+
+[data-theme='dark'] .aq-cal-stat-badge.clear {
+  background: rgba(5, 150, 105, 0.2);
+  color: #6ee7b7;
+}
+
+[data-theme='dark'] .aq-cal-stat-badge.pending,
+[data-theme='dark'] .aq-cal-month-pending-count {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.4);
+}
+
+[data-theme='dark'] .aq-cal-block-label.pending,
+[data-theme='dark'] .aq-cal-pending-divider {
+  color: #fbbf24;
+}
+
+[data-theme='dark'] .aq-cal-pill {
+  background: color-mix(in srgb, var(--pill-dot, #6366f1) 18%, var(--bg-main));
+  color: #f8fafc;
+  border-color: color-mix(in srgb, var(--pill-dot, #6366f1) 42%, transparent);
+}
+
+[data-theme='dark'] .aq-cal-pill.is-pending {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
+[data-theme='dark'] .aq-cal-modal-pending-bar {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+  border-bottom-color: rgba(245, 158, 11, 0.3);
+}
+
+[data-theme='dark'] .aq-cal-switch-track {
+  background: #475569;
+}
+
+/* Responsive Grid */
+@media (max-width: 1200px) {
+  .aq-cal-year-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  .aq-cal-year-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .aq-cal-search {
+    max-width: 100%;
+    width: 100%;
+  }
+}
+
+@media (max-width: 560px) {
+  .aq-cal-year-grid {
+    grid-template-columns: 1fr;
+  }
+  .aq-trat-subtabs {
+    width: 100%;
+  }
+  .aq-trat-subtab-btn {
+    flex: 1;
+    justify-content: center;
+  }
+  .aq-cal-banner-pills .aq-cal-pill {
+    max-width: 100%;
+    width: 100%;
+  }
+}
+
+

@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Droplet, Lock, Bell, Settings, WifiOff, Home, 
-  Wind, Thermometer, Calendar, Search, ChevronDown, ChevronUp, ChevronRight,
+  Wind, Thermometer, Calendar, Search, ChevronDown, ChevronUp, ChevronRight, ChevronLeft,
   FlaskConical, Factory, SprayCan, Edit3, Trash2, Clock, Plus, PlusCircle, BookOpen, Bug, Box, Download, BarChart2, CheckCircle2, Zap, Waves, Folder, X, Navigation,
-  Smartphone
+  Smartphone, CalendarDays, List, AlertTriangle, EyeOff, RotateCcw
 } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip as RechartsTooltip, CartesianGrid, ReferenceDot } from 'recharts';
@@ -160,6 +160,61 @@ const Aquapp = ({ initialTab }) => {
       } catch (e) {}
     }
     return { antes, despues, cleanNotas };
+  };
+
+  const MONTH_NAMES_FULL = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+  const isTorreTratamiento = (item) => {
+    const tipo = (item?.tipo_tratamiento || '').toLowerCase();
+    return tipo.includes('torre') || tipo.includes('limptorres');
+  };
+
+  const getTratCategoryKey = (tipo) => {
+    const t = (tipo || '').toLowerCase();
+    if (t.includes('hiper')) return 'hiper';
+    if (t.includes('choque')) return 'choque';
+    if (t.includes('dep') || t.includes('limpdep')) return 'dep';
+    return 'otro';
+  };
+
+  const getRenewalGroup = (tipo) => {
+    const cat = getTratCategoryKey(tipo);
+    if (cat === 'hiper' || cat === 'choque') return 'legionella';
+    if (cat === 'dep') return 'deposito';
+    return 'otro';
+  };
+
+  const getTratClientKey = (item) => {
+    if (item?.cliente_id) return String(item.cliente_id);
+    return (item?.cliente_nombre || '').trim().toLowerCase();
+  };
+
+  const getRecordMonthIndex = (fecha) => {
+    if (!fecha) return -1;
+    const clean = String(fecha).includes('T') ? String(fecha).split('T')[0] : String(fecha);
+    if (clean.includes('/')) {
+      const parts = clean.split('/');
+      const mIdx = parseInt(parts[1], 10) - 1;
+      return mIdx >= 0 && mIdx <= 11 ? mIdx : -1;
+    }
+    if (clean.includes('-')) {
+      const parts = clean.split('-');
+      const mIdx = parseInt(parts[1], 10) - 1;
+      return mIdx >= 0 && mIdx <= 11 ? mIdx : -1;
+    }
+    return -1;
+  };
+
+  const getRecordDayNum = (fecha) => {
+    if (!fecha) return 0;
+    const clean = String(fecha).includes('T') ? String(fecha).split('T')[0] : String(fecha);
+    if (clean.includes('/')) {
+      return parseInt(clean.split('/')[0], 10) || 0;
+    }
+    if (clean.includes('-')) {
+      return parseInt(clean.split('-')[2], 10) || 0;
+    }
+    return 0;
   };
 
   const getRecordYear = (fecha) => {
@@ -363,6 +418,68 @@ const Aquapp = ({ initialTab }) => {
   const [tratamientosTabSearch, setTratamientosTabSearch] = useState('');
   const [loadingTratTab, setLoadingTratTab] = useState(false);
 
+  // Sub-pestaña Calendario Anual en Tratamientos
+  const [tratamientosSubTab, setTratamientosSubTab] = useState('historial'); // 'historial' | 'calendario'
+  const [calTratYear, setCalTratYear] = useState(() => new Date().getFullYear());
+  const [calTratFiltro, setCalTratFiltro] = useState(null); // null | 'hiper' | 'choque' | 'dep'
+  const [calTratSearch, setCalTratSearch] = useState('');
+  const [showPrevYearPending, setShowPrevYearPending] = useState(() => {
+    try {
+      return localStorage.getItem('agendapp_trat_cal_show_pending') === 'true';
+    } catch (e) {
+      return false;
+    }
+  });
+  const [dismissedRenewals, setDismissedRenewals] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('agendapp_trat_dismissed_renewals') || '{}');
+    } catch (e) {
+      return {};
+    }
+  });
+  const [selectedCalTratModal, setSelectedCalTratModal] = useState(null); // { item, isPendingRenewal, targetYear }
+
+  const handleToggleShowPrevPending = (val) => {
+    setShowPrevYearPending(val);
+    try {
+      localStorage.setItem('agendapp_trat_cal_show_pending', String(val));
+    } catch (e) {}
+  };
+
+  const handleDismissRenewal = (prevItem, targetYear) => {
+    const key = `${targetYear}::${prevItem.id}`;
+    const updated = {
+      ...dismissedRenewals,
+      [key]: {
+        clientName: prevItem.cliente_nombre || '',
+        monthIdx: getRecordMonthIndex(prevItem.fecha),
+        tipo: prevItem.tipo_tratamiento || '',
+        dismissedAt: new Date().toISOString()
+      }
+    };
+    setDismissedRenewals(updated);
+    try {
+      localStorage.setItem('agendapp_trat_dismissed_renewals', JSON.stringify(updated));
+    } catch (e) {}
+    setSelectedCalTratModal(null);
+    window.__toast?.success(`Omitido para ${targetYear} (no modifica tu historial)`);
+  };
+
+  const handleRestoreDismissedForYear = (targetYear) => {
+    const prefix = `${targetYear}::`;
+    const updated = {};
+    Object.keys(dismissedRenewals).forEach(k => {
+      if (!k.startsWith(prefix)) {
+        updated[k] = dismissedRenewals[k];
+      }
+    });
+    setDismissedRenewals(updated);
+    try {
+      localStorage.setItem('agendapp_trat_dismissed_renewals', JSON.stringify(updated));
+    } catch (e) {}
+    window.__toast?.success(`Omitidos de ${targetYear} restaurados`);
+  };
+
   const TRAT_FILTROS = useMemo(() => [
     { id: 'todos', label: 'Todos', filterVal: null, icon: BookOpen, color: '#4f46e5' },
     { id: 'hiper', label: 'Hipercloración', filterVal: 'hiper', icon: Droplet, color: '#9333ea' },
@@ -476,6 +593,169 @@ const Aquapp = ({ initialTab }) => {
 
     return list;
   }, [tratamientosRaw, selectedFiltroTrat, selectedTratYear, selectedTratMonth, tratamientosTabSearch]);
+
+  const inactiveClientKeys = useMemo(() => {
+    const set = new Set();
+    clientes.forEach(c => {
+      if (!isClienteActivo(c)) {
+        if (c.id) set.add(String(c.id));
+        if (c.name) set.add(c.name.trim().toLowerCase());
+      }
+    });
+    return set;
+  }, [clientes]);
+
+  const tratamientosNoTorres = useMemo(() => {
+    return tratamientosRaw.filter(t => !isTorreTratamiento(t));
+  }, [tratamientosRaw]);
+
+  const calAvailableYears = useMemo(() => {
+    const yearsSet = new Set([new Date().getFullYear()]);
+    tratamientosNoTorres.forEach(t => {
+      const y = parseInt(getRecordYear(t.fecha), 10);
+      if (!isNaN(y) && y > 2000) yearsSet.add(y);
+    });
+    return Array.from(yearsSet).sort((a, b) => b - a);
+  }, [tratamientosNoTorres]);
+
+  const calLegendCounts = useMemo(() => {
+    const counts = { todos: 0, hiper: 0, choque: 0, dep: 0 };
+    const yearStr = String(calTratYear);
+    tratamientosNoTorres.forEach(t => {
+      if (getRecordYear(t.fecha) !== yearStr) return;
+      counts.todos++;
+      const cat = getTratCategoryKey(t.tipo_tratamiento);
+      if (cat === 'hiper') counts.hiper++;
+      else if (cat === 'choque') counts.choque++;
+      else if (cat === 'dep') counts.dep++;
+    });
+    return counts;
+  }, [tratamientosNoTorres, calTratYear]);
+
+  const computePendingRenewalsForYear = (targetYear) => {
+    const prevYearStr = String(targetYear - 1);
+    const targetYearStr = String(targetYear);
+    const byMonth = Array.from({ length: 12 }, () => []);
+
+    const doneKeysInTargetYear = new Set();
+    tratamientosNoTorres.forEach(t => {
+      if (getRecordYear(t.fecha) === targetYearStr) {
+        const cKey = getTratClientKey(t);
+        const group = getRenewalGroup(t.tipo_tratamiento);
+        if (cKey) {
+          doneKeysInTargetYear.add(`${cKey}::${group}`);
+        }
+      }
+    });
+
+    const dedupMap = new Map();
+    tratamientosNoTorres.forEach(t => {
+      if (getRecordYear(t.fecha) !== prevYearStr) return;
+      const mIdx = getRecordMonthIndex(t.fecha);
+      if (mIdx < 0 || mIdx > 11) return;
+
+      const cKey = getTratClientKey(t);
+      const nameKey = (t.cliente_nombre || '').trim().toLowerCase();
+      if (inactiveClientKeys.has(cKey) || (nameKey && inactiveClientKeys.has(nameKey))) return;
+
+      const group = getRenewalGroup(t.tipo_tratamiento);
+      if (doneKeysInTargetYear.has(`${cKey}::${group}`)) return;
+
+      const dismissKey = `${targetYear}::${t.id}`;
+      if (dismissedRenewals[dismissKey]) return;
+
+      const dedupKey = `${mIdx}::${cKey}::${group}`;
+      const existing = dedupMap.get(dedupKey);
+      if (!existing || getRecordDayNum(t.fecha) > getRecordDayNum(existing.fecha)) {
+        dedupMap.set(dedupKey, t);
+      }
+    });
+
+    dedupMap.forEach(item => {
+      const mIdx = getRecordMonthIndex(item.fecha);
+      if (mIdx >= 0 && mIdx <= 11) {
+        byMonth[mIdx].push(item);
+      }
+    });
+
+    return byMonth;
+  };
+
+  const calMonthsGridData = useMemo(() => {
+    const yearStr = String(calTratYear);
+    const q = calTratSearch.trim().toLowerCase();
+    const pendingByMonth = computePendingRenewalsForYear(calTratYear);
+
+    const matchesFilterAndSearch = (t) => {
+      if (calTratFiltro) {
+        if (getTratCategoryKey(t.tipo_tratamiento) !== calTratFiltro) return false;
+      }
+      if (q) {
+        const match =
+          (t.cliente_nombre || '').toLowerCase().includes(q) ||
+          (t.tipo_tratamiento || '').toLowerCase().includes(q) ||
+          (t.motivo || '').toLowerCase().includes(q) ||
+          (t.notas || '').toLowerCase().includes(q);
+        if (!match) return false;
+      }
+      return true;
+    };
+
+    return MONTH_NAMES_FULL.map((monthName, idx) => {
+      const done = tratamientosNoTorres
+        .filter(t => getRecordYear(t.fecha) === yearStr && getRecordMonthIndex(t.fecha) === idx)
+        .filter(matchesFilterAndSearch)
+        .sort((a, b) => {
+          const dayDiff = getRecordDayNum(a.fecha) - getRecordDayNum(b.fecha);
+          if (dayDiff !== 0) return dayDiff;
+          return (a.cliente_nombre || '').localeCompare(b.cliente_nombre || '');
+        });
+
+      const pending = (pendingByMonth[idx] || [])
+        .filter(matchesFilterAndSearch)
+        .sort((a, b) => (a.cliente_nombre || '').localeCompare(b.cliente_nombre || ''));
+
+      return {
+        monthIdx: idx,
+        monthName,
+        abbr: getMonthAbbr(monthName),
+        color: getMonthColor(monthName),
+        done,
+        pending
+      };
+    });
+  }, [tratamientosNoTorres, calTratYear, calTratFiltro, calTratSearch, inactiveClientKeys, dismissedRenewals]);
+
+  const currentMonthBannerData = useMemo(() => {
+    const now = new Date();
+    const nowYear = now.getFullYear();
+    const nowMonthIdx = now.getMonth();
+    const nowYearStr = String(nowYear);
+
+    const doneThisMonth = tratamientosNoTorres
+      .filter(t => getRecordYear(t.fecha) === nowYearStr && getRecordMonthIndex(t.fecha) === nowMonthIdx)
+      .sort((a, b) => getRecordDayNum(a.fecha) - getRecordDayNum(b.fecha));
+
+    const pendingThisMonth = (computePendingRenewalsForYear(nowYear)[nowMonthIdx] || [])
+      .sort((a, b) => (a.cliente_nombre || '').localeCompare(b.cliente_nombre || ''));
+
+    const prevYearTotalInMonth = tratamientosNoTorres.filter(
+      t => getRecordYear(t.fecha) === String(nowYear - 1) && getRecordMonthIndex(t.fecha) === nowMonthIdx
+    ).length;
+
+    const calPrefix = `${calTratYear}::`;
+    const dismissedCountForCalYear = Object.keys(dismissedRenewals).filter(k => k.startsWith(calPrefix)).length;
+
+    return {
+      nowYear,
+      nowMonthIdx,
+      monthName: MONTH_NAMES_FULL[nowMonthIdx],
+      doneThisMonth,
+      pendingThisMonth,
+      prevYearTotalInMonth,
+      dismissedCountForCalYear
+    };
+  }, [tratamientosNoTorres, inactiveClientKeys, dismissedRenewals, calTratYear]);
 
   // Nuevo tab Torres
   const [torresClients, setTorresClients] = useState([]);
@@ -868,15 +1148,17 @@ const Aquapp = ({ initialTab }) => {
   };
 
   const handleDeleteTratamiento = async (id) => {
-    if(!window.confirm("¿Seguro que quieres borrar este tratamiento?")) return;
+    if(!window.confirm("¿Seguro que quieres borrar este tratamiento?")) return false;
     const { error } = await supabase.from('aquapp_tratamientos').delete().eq('id', id);
     if (!error) {
       setTratamientosRaw(prev => prev.filter(t => t.id !== id));
       setRecentTratamientos(prev => prev.filter(t => t.id !== id));
       if (selectedClient) fetchClientDetails(selectedClient);
       window.__toast?.success("Tratamiento eliminado");
+      return true;
     } else {
       window.__toast?.error("Error al borrar el tratamiento");
+      return false;
     }
   };
 
@@ -1855,6 +2137,344 @@ const Aquapp = ({ initialTab }) => {
     );
   };
 
+  const renderTratamientosCalendarioAnual = () => {
+    const {
+      nowYear,
+      nowMonthIdx,
+      monthName: nowMonthName,
+      doneThisMonth,
+      pendingThisMonth,
+      prevYearTotalInMonth,
+      dismissedCountForCalYear
+    } = currentMonthBannerData;
+
+    const calFiltrosNoTorres = [
+      { id: 'todos', label: 'Todos', filterVal: null, icon: BookOpen, color: '#4f46e5' },
+      { id: 'hiper', label: 'Hipercloración', filterVal: 'hiper', icon: Droplet, color: '#9333ea' },
+      { id: 'choque', label: 'Choque Térmico', filterVal: 'choque', icon: Thermometer, color: '#db2777' },
+      { id: 'dep', label: 'Limp. Depósitos', filterVal: 'dep', icon: Waves, color: '#059669' }
+    ];
+
+    return (
+      <div className="aq-cal-anual-wrap animate-fade-in">
+        {/* Panel destacado del Mes en Curso */}
+        <div className="aq-cal-current-banner">
+          <div className="aq-cal-banner-head">
+            <div className="aq-cal-banner-title-group">
+              <span className="aq-cal-banner-pulse" aria-hidden="true" />
+              <div>
+                <h3 className="aq-cal-banner-title">
+                  Mes en curso: <strong>{nowMonthName} {nowYear}</strong>
+                </h3>
+                <p className="aq-cal-banner-sub">
+                  Resumen automático de tratamientos realizados este mes y renovaciones anuales de {nowMonthName} {nowYear - 1} (sin torres)
+                </p>
+              </div>
+            </div>
+            <div className="aq-cal-banner-badges">
+              <span className="aq-cal-stat-badge done">
+                <CheckCircle2 size={14} /> {doneThisMonth.length} {doneThisMonth.length === 1 ? 'realizado' : 'realizados'}
+              </span>
+              {pendingThisMonth.length > 0 ? (
+                <span className="aq-cal-stat-badge pending">
+                  <AlertTriangle size={14} /> {pendingThisMonth.length} por renovar de {nowYear - 1}
+                </span>
+              ) : prevYearTotalInMonth > 0 ? (
+                <span className="aq-cal-stat-badge clear">
+                  <CheckCircle2 size={14} /> ¡Al día respecto a {nowYear - 1}!
+                </span>
+              ) : null}
+              {calTratYear !== nowYear && (
+                <button
+                  type="button"
+                  className="aq-cal-jump-btn"
+                  onClick={() => setCalTratYear(nowYear)}
+                >
+                  Ir a {nowYear}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="aq-cal-banner-columns">
+            <div className="aq-cal-banner-block">
+              <span className="aq-cal-block-label">Realizados en {nowMonthName} {nowYear}</span>
+              {doneThisMonth.length === 0 ? (
+                <p className="aq-cal-block-empty">Aún no hay tratamientos registrados en {nowMonthName} {nowYear}.</p>
+              ) : (
+                <div className="aq-cal-banner-pills">
+                  {doneThisMonth.map(item => {
+                    const theme = getTratamientoTheme(item.tipo_tratamiento);
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className="aq-cal-pill"
+                        style={{
+                          '--pill-bg': theme.bgBadge,
+                          '--pill-color': theme.badgeText,
+                          '--pill-border': theme.border,
+                          '--pill-dot': theme.color
+                        }}
+                        onClick={() => setSelectedCalTratModal({ item, isPendingRenewal: false, targetYear: nowYear })}
+                        title={`${item.cliente_nombre || 'Cliente'} · ${theme.label} · ${formatDisplayDate(item.fecha)}`}
+                      >
+                        <span className="aq-cal-pill-dot" />
+                        <span className="aq-cal-pill-name">{item.cliente_nombre || 'Cliente'}</span>
+                        <span className="aq-cal-pill-meta">{getRecordDayNum(item.fecha) || ''}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {pendingThisMonth.length > 0 && (
+              <div className="aq-cal-banner-block pending-block">
+                <span className="aq-cal-block-label pending">
+                  Toca renovar este mes (hechos en {nowMonthName} {nowYear - 1})
+                </span>
+                <div className="aq-cal-banner-pills">
+                  {pendingThisMonth.map(item => {
+                    const theme = getTratamientoTheme(item.tipo_tratamiento);
+                    return (
+                      <button
+                        key={`banner-pend-${item.id}`}
+                        type="button"
+                        className="aq-cal-pill is-pending"
+                        style={{ '--pill-dot': theme.color }}
+                        onClick={() => setSelectedCalTratModal({ item, isPendingRenewal: true, targetYear: nowYear })}
+                        title={`Realizado el ${formatDisplayDate(item.fecha)} (${theme.label}). Pulsa para ver o marcar como hecho por compañero`}
+                      >
+                        <span className="aq-cal-pill-dot" />
+                        <span className="aq-cal-pill-name">{item.cliente_nombre || 'Cliente'}</span>
+                        <span className="aq-cal-pill-meta">{String(nowYear - 1).slice(-2)}'</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Barra de controles del Calendario Anual */}
+        <div className="aq-cal-controls">
+          <div className="aq-cal-controls-top">
+            {/* Selector de año clásico */}
+            <div className="aq-cal-year-nav">
+              <button
+                type="button"
+                className="aq-cal-year-arrow"
+                onClick={() => setCalTratYear(y => y - 1)}
+                title="Año anterior"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <span className="aq-cal-year-display">{calTratYear}</span>
+              <button
+                type="button"
+                className="aq-cal-year-arrow"
+                onClick={() => setCalTratYear(y => y + 1)}
+                title="Año siguiente"
+              >
+                <ChevronRight size={16} />
+              </button>
+              <div className="aq-cal-year-quick">
+                {calAvailableYears.map(y => (
+                  <button
+                    key={y}
+                    type="button"
+                    className={`aq-trat-year-pill ${calTratYear === y ? 'active' : ''}`}
+                    onClick={() => setCalTratYear(y)}
+                  >
+                    {y}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Interruptor opcional de pendientes del año anterior */}
+            <div className="aq-cal-toggles-right">
+              <label className="aq-cal-toggle-switch" title={`Muestra en borde discontinuo los clientes atendidos en ${calTratYear - 1} que aún no tienen tratamiento en ${calTratYear}`}>
+                <input
+                  type="checkbox"
+                  checked={showPrevYearPending}
+                  onChange={(e) => handleToggleShowPrevPending(e.target.checked)}
+                />
+                <span className="aq-cal-switch-track" aria-hidden="true">
+                  <span className="aq-cal-switch-thumb" />
+                </span>
+                <span className="aq-cal-toggle-text">
+                  Ver pendientes de {calTratYear - 1}
+                </span>
+              </label>
+
+              {dismissedCountForCalYear > 0 && (
+                <button
+                  type="button"
+                  className="aq-cal-restore-btn"
+                  onClick={() => handleRestoreDismissedForYear(calTratYear)}
+                  title={`Volver a mostrar los ${dismissedCountForCalYear} cliente(s) omitidos en ${calTratYear}`}
+                >
+                  <RotateCcw size={13} />
+                  <span>Omitidos ({dismissedCountForCalYear})</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="aq-cal-controls-bottom">
+            {/* Leyenda interactiva por color (sin Torres) */}
+            <div className="aq-trat-pills-scroll" style={{ marginBottom: 0 }}>
+              {calFiltrosNoTorres.map(f => {
+                const Icon = f.icon;
+                const count = calLegendCounts[f.id] ?? 0;
+                const isActive = calTratFiltro === f.filterVal;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setCalTratFiltro(f.filterVal)}
+                    className={`aq-trat-pill ${isActive ? 'active' : ''}`}
+                    style={{ '--pill-color': f.color }}
+                  >
+                    <span className="aq-cal-legend-dot" style={{ backgroundColor: f.color }} />
+                    <Icon size={14} />
+                    <span>{f.label}</span>
+                    <span className="aq-trat-pill-badge">{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Buscador rápido en calendario */}
+            <div className="aq-trat-search-box aq-cal-search">
+              <Search size={16} className="aq-trat-search-icon" />
+              <input
+                type="text"
+                placeholder="Filtrar cliente en el calendario..."
+                value={calTratSearch}
+                onChange={(e) => setCalTratSearch(e.target.value)}
+              />
+              {calTratSearch && (
+                <button
+                  type="button"
+                  className="search-clear-btn"
+                  onClick={() => setCalTratSearch('')}
+                  title="Limpiar búsqueda"
+                >
+                  <X size={15} />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Cuadrícula clásica de los 12 meses */}
+        {loadingTratTab ? (
+          <div className="aq-trat-loading-state">
+            <div className="aq-spinner" />
+            <p>Cargando calendario anual...</p>
+          </div>
+        ) : (
+          <div className="aq-cal-year-grid">
+            {calMonthsGridData.map(m => {
+              const isCurrentMonthCard = calTratYear === nowYear && m.monthIdx === nowMonthIdx;
+              const hasPendingVisible = showPrevYearPending && m.pending.length > 0;
+              const isEmptyMonth = m.done.length === 0 && !hasPendingVisible;
+
+              return (
+                <div
+                  key={m.monthName}
+                  className={`aq-cal-month-card ${isCurrentMonthCard ? 'is-current-month' : ''}`}
+                  style={{ '--month-accent': m.color }}
+                >
+                  <div className="aq-cal-month-header">
+                    <div className="aq-cal-month-title-wrap">
+                      <span className="aq-cal-month-name">{m.monthName}</span>
+                      {isCurrentMonthCard && (
+                        <span className="aq-cal-now-badge">MES ACTUAL</span>
+                      )}
+                    </div>
+                    <div className="aq-cal-month-counters">
+                      <span className={`aq-cal-month-count ${m.done.length > 0 ? 'has-items' : ''}`}>
+                        {m.done.length}
+                      </span>
+                      {hasPendingVisible && (
+                        <span className="aq-cal-month-pending-count" title={`${m.pending.length} pendiente(s) de ${calTratYear - 1}`}>
+                          +{m.pending.length}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="aq-cal-month-body">
+                    {isEmptyMonth ? (
+                      <div className="aq-cal-month-empty">Sin tratamientos</div>
+                    ) : (
+                      <>
+                        {m.done.map(item => {
+                          const theme = getTratamientoTheme(item.tipo_tratamiento);
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              className="aq-cal-pill"
+                              style={{
+                                '--pill-bg': theme.bgBadge,
+                                '--pill-color': theme.badgeText,
+                                '--pill-border': theme.border,
+                                '--pill-dot': theme.color
+                              }}
+                              onClick={() => setSelectedCalTratModal({ item, isPendingRenewal: false, targetYear: calTratYear })}
+                              title={`${item.cliente_nombre || 'Cliente'} · ${theme.label} · ${formatDisplayDate(item.fecha)}`}
+                            >
+                              <span className="aq-cal-pill-dot" />
+                              <span className="aq-cal-pill-name">{item.cliente_nombre || 'Cliente'}</span>
+                              {item._offline && <span className="aq-cal-pill-meta">📱</span>}
+                            </button>
+                          );
+                        })}
+
+                        {hasPendingVisible && (
+                          <>
+                            {m.done.length > 0 && (
+                              <div className="aq-cal-pending-divider">
+                                <span>Pendiente {calTratYear - 1}</span>
+                              </div>
+                            )}
+                            {m.pending.map(item => {
+                              const theme = getTratamientoTheme(item.tipo_tratamiento);
+                              return (
+                                <button
+                                  key={`pend-${m.monthIdx}-${item.id}`}
+                                  type="button"
+                                  className="aq-cal-pill is-pending"
+                                  style={{ '--pill-dot': theme.color }}
+                                  onClick={() => setSelectedCalTratModal({ item, isPendingRenewal: true, targetYear: calTratYear })}
+                                  title={`Hecho el ${formatDisplayDate(item.fecha)} (${theme.label}). Pulsa para registrar o omitir este año`}
+                                >
+                                  <span className="aq-cal-pill-dot" />
+                                  <span className="aq-cal-pill-name">{item.cliente_nombre || 'Cliente'}</span>
+                                  <span className="aq-cal-pill-meta">{String(calTratYear - 1).slice(-2)}'</span>
+                                </button>
+                              );
+                            })}
+                          </>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const renderTratamientosTab = () => {
     return (
       <div className="aq-trat-section animate-fade-in">
@@ -1877,7 +2497,40 @@ const Aquapp = ({ initialTab }) => {
           </button>
         </div>
 
-        {/* Tipo Filters (Pills) */}
+        {/* Sub-pestañas: Historial vs Calendario Anual */}
+        <div className="aq-trat-subtabs" role="tablist" aria-label="Vistas de tratamientos">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tratamientosSubTab === 'historial'}
+            className={`aq-trat-subtab-btn ${tratamientosSubTab === 'historial' ? 'active' : ''}`}
+            onClick={() => setTratamientosSubTab('historial')}
+          >
+            <List size={15} />
+            <span>Historial</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tratamientosSubTab === 'calendario'}
+            className={`aq-trat-subtab-btn ${tratamientosSubTab === 'calendario' ? 'active' : ''}`}
+            onClick={() => setTratamientosSubTab('calendario')}
+          >
+            <CalendarDays size={15} />
+            <span>Calendario Anual</span>
+            {currentMonthBannerData.pendingThisMonth.length > 0 && (
+              <span className="aq-trat-subtab-badge pending">
+                {currentMonthBannerData.pendingThisMonth.length}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {tratamientosSubTab === 'calendario' ? (
+          renderTratamientosCalendarioAnual()
+        ) : (
+          <>
+            {/* Tipo Filters (Pills) */}
         <div className="aq-trat-pills-scroll">
           {TRAT_FILTROS.map(f => {
             const Icon = f.icon;
@@ -2023,6 +2676,8 @@ const Aquapp = ({ initialTab }) => {
           <div className="aq-trat-cards-grid">
             {filteredTratamientos.map(item => renderTratamientoCard(item))}
           </div>
+        )}
+          </>
         )}
       </div>
     );
@@ -2727,6 +3382,200 @@ const Aquapp = ({ initialTab }) => {
         {currentView === 'client_detail' && renderClientDetail()}
         {currentView === 'tratamiento_list' && renderTratamientoList()}
       </div>
+
+      {/* Modal Detalle de Pastilla del Calendario Anual */}
+      {selectedCalTratModal && (() => {
+        const { item, isPendingRenewal, targetYear } = selectedCalTratModal;
+        const theme = getTratamientoTheme(item.tipo_tratamiento);
+        const IconComponent = theme.icon;
+        const motStyle = getMotivoStyle(item.motivo);
+        const displayDate = formatDisplayDate(item.fecha);
+        const displayTime = item.hora ? item.hora.substring(0, 5) : '-';
+        const { antes, despues, cleanNotas } = parseTratamientoFotos(item);
+        const prevYearLabel = getRecordYear(item.fecha);
+
+        return (
+          <div
+            className="aq-cal-modal-overlay animate-fade-in"
+            onClick={() => setSelectedCalTratModal(null)}
+          >
+            <div className="aq-cal-modal-card" onClick={(e) => e.stopPropagation()}>
+              {isPendingRenewal && (
+                <div className="aq-cal-modal-pending-bar">
+                  <AlertTriangle size={15} />
+                  <span>
+                    Referencia de <strong>{prevYearLabel}</strong> · Pendiente de renovar en <strong>{targetYear}</strong>
+                  </span>
+                </div>
+              )}
+
+              <div className="aq-trat-card-veil" style={{ background: theme.veil, borderBottomColor: theme.border }}>
+                <div className="aq-trat-veil-top">
+                  <div className="aq-trat-client-row">
+                    <div className="aq-trat-dot" style={{ backgroundColor: theme.color }} />
+                    <h4 className="aq-trat-client-name" style={{ whiteSpace: 'normal' }}>
+                      {item.cliente_nombre || 'Cliente Desconocido'}
+                    </h4>
+                  </div>
+                  <button
+                    type="button"
+                    className="aq-cal-modal-close"
+                    onClick={() => setSelectedCalTratModal(null)}
+                    title="Cerrar"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <div className="aq-trat-badges-group">
+                  {item._offline && (
+                    <span style={{ background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a', padding: '2px 8px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                      📱 Guardado en móvil
+                    </span>
+                  )}
+                  <span
+                    className="aq-trat-badge-tipo"
+                    style={{
+                      backgroundColor: theme.bgBadge,
+                      color: theme.badgeText,
+                      borderColor: theme.border
+                    }}
+                  >
+                    <IconComponent size={12} style={{ marginRight: '4px' }} />
+                    {theme.label}
+                  </span>
+                  <span
+                    className="aq-trat-badge-motivo"
+                    style={{
+                      backgroundColor: motStyle.bg,
+                      color: motStyle.color
+                    }}
+                  >
+                    {motStyle.label}
+                  </span>
+                </div>
+              </div>
+
+              <div className="aq-trat-card-body">
+                <div className="aq-trat-meta-chips">
+                  <span className="aq-trat-chip">
+                    <Calendar size={13} />
+                    <span>{isPendingRenewal ? `Último: ${displayDate}` : displayDate}</span>
+                  </span>
+                  {displayTime !== '-' && (
+                    <span className="aq-trat-chip">
+                      <Clock size={13} />
+                      <span>{displayTime}</span>
+                    </span>
+                  )}
+                  {item.muestra_recogida && (
+                    <span className="aq-trat-chip muestra-tag">
+                      <FlaskConical size={13} />
+                      <span>Muestra tomada</span>
+                    </span>
+                  )}
+                </div>
+
+                {cleanNotas && cleanNotas.trim() !== '' && cleanNotas.toLowerCase() !== 'null' && (
+                  <div className="aq-trat-notes-box">
+                    <strong>Notas:</strong> {cleanNotas}
+                  </div>
+                )}
+
+                {(antes || despues) && (
+                  <div className="aq-trat-photos-grid">
+                    {antes && (
+                      <div
+                        className="aq-trat-photo-item"
+                        onClick={() => setZoomedImage({ url: antes, title: `Foto ANTES · ${item.cliente_nombre || 'Limpieza'}` })}
+                        title="Pulsar para ampliar foto Antes"
+                      >
+                        <span className="aq-photo-badge before">ANTES</span>
+                        <img src={antes} alt="Foto Antes" loading="lazy" />
+                      </div>
+                    )}
+                    {despues && (
+                      <div
+                        className="aq-trat-photo-item"
+                        onClick={() => setZoomedImage({ url: despues, title: `Foto DESPUÉS · ${item.cliente_nombre || 'Limpieza'}` })}
+                        title="Pulsar para ampliar foto Después"
+                      >
+                        <span className="aq-photo-badge after">DESPUÉS</span>
+                        <img src={despues} alt="Foto Después" loading="lazy" />
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="aq-cal-modal-actions">
+                  {isPendingRenewal ? (
+                    <>
+                      <button
+                        type="button"
+                        className="aq-cal-modal-btn primary"
+                        onClick={() => {
+                          setSelectedCalTratModal(null);
+                          window.dispatchEvent(new CustomEvent('open-universal-form', {
+                            detail: { type: 'muestra', mode: 'tratamiento' }
+                          }));
+                        }}
+                      >
+                        <PlusCircle size={15} />
+                        <span>Registrar tratamiento</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="aq-cal-modal-btn secondary"
+                        onClick={() => handleDismissRenewal(item, targetYear)}
+                      >
+                        <EyeOff size={15} />
+                        <span>Omitir en {targetYear} (compañero)</span>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {item.cliente_nombre && (
+                        <button
+                          type="button"
+                          className="aq-cal-modal-btn secondary"
+                          onClick={() => openMapsForClient(item.cliente_nombre)}
+                        >
+                          <Navigation size={15} />
+                          <span>Cómo llegar</span>
+                        </button>
+                      )}
+                      <div className="admin-only" style={{ display: 'flex', gap: '8px', marginLeft: 'auto' }}>
+                        <button
+                          type="button"
+                          className="card-action-icon-btn edit"
+                          title="Editar Tratamiento"
+                          onClick={() => {
+                            setSelectedCalTratModal(null);
+                            window.dispatchEvent(new CustomEvent('edit-record', { detail: { ...item, editType: 'tratamiento' } }));
+                          }}
+                        >
+                          <Edit3 size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          className="card-action-icon-btn delete"
+                          title="Borrar Tratamiento"
+                          onClick={async () => {
+                            const deleted = await handleDeleteTratamiento(item.id);
+                            if (deleted) setSelectedCalTratModal(null);
+                          }}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Modal Visor de Fotos Ampliadas (Antes / Después) */}
       {zoomedImage && (
