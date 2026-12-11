@@ -522,7 +522,7 @@ const Aquapp = ({ initialTab }) => {
         tipo_tratamiento: companeroForm.tipo || 'choque_termico',
         motivo: 'companero',
         fecha: companeroForm.fecha || new Date().toISOString().split('T')[0],
-        hora: null,
+        hora: '',
         notas: finalNotas,
         recordatorio: false,
         recordatorio_dias: 15
