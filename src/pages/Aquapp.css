@@ -4003,6 +4003,175 @@
   background: #475569;
 }
 
+/* Estilos para constancias hechas por compañero */
+.aq-cal-pill.is-companero {
+  border-style: dashed;
+  border-width: 1.5px;
+  border-color: #0284c7;
+}
+
+.aq-cal-pill-comp {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(14, 165, 233, 0.16);
+  color: #0369a1;
+  font-size: 0.66rem;
+  font-weight: 800;
+  flex-shrink: 0;
+  max-width: 90px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aq-cal-modal-companero-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  background: #e0f2fe;
+  color: #0369a1;
+  font-size: 0.82rem;
+  font-weight: 600;
+  border-bottom: 1px solid #bae6fd;
+}
+
+.aq-cal-modal-btn.companero {
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #7dd3fc;
+}
+
+.aq-cal-modal-btn.companero:hover {
+  background: #bae6fd;
+}
+
+.aq-cal-modal-link-dismiss {
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 4px 2px 0;
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.aq-cal-modal-link-dismiss:hover {
+  color: var(--text-main);
+}
+
+.aq-cal-comp-form {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--bg-main);
+  border: 1px solid rgba(14, 165, 233, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.aq-cal-comp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.aq-cal-comp-field label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+}
+
+.aq-cal-comp-field input,
+.aq-cal-comp-field select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-size: 0.84rem;
+  font-weight: 600;
+  outline: none;
+}
+
+.aq-cal-comp-field input:focus,
+.aq-cal-comp-field select:focus {
+  border-color: #0284c7;
+}
+
+.aq-cal-comp-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.aq-cal-comp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.aq-cal-comp-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.aq-cal-comp-chip:hover {
+  border-color: #0284c7;
+  color: #0369a1;
+}
+
+.aq-cal-comp-chip.active {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff;
+}
+
+[data-theme='dark'] .aq-cal-pill.is-companero {
+  border-color: rgba(56, 189, 248, 0.7);
+}
+
+[data-theme='dark'] .aq-cal-pill-comp {
+  background: rgba(14, 165, 233, 0.24);
+  color: #7dd3fc;
+}
+
+[data-theme='dark'] .aq-cal-modal-companero-bar {
+  background: rgba(14, 165, 233, 0.16);
+  color: #7dd3fc;
+  border-bottom-color: rgba(56, 189, 248, 0.3);
+}
+
+[data-theme='dark'] .aq-cal-modal-btn.companero {
+  background: rgba(14, 165, 233, 0.18);
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+[data-theme='dark'] .aq-cal-modal-btn.companero:hover {
+  background: rgba(14, 165, 233, 0.28);
+}
+
 /* Responsive Grid */
 @media (max-width: 1200px) {
   .aq-cal-year-grid {

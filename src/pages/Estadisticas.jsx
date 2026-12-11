@@ -314,9 +314,11 @@ const Estadisticas = () => {
 
     const fetchAquapp = async () => {
       const { data: muestras } = await supabase.from('aquapp_muestras').select('fecha, cliente_nombre, tipo_muestra');
-      const { data: trat } = await supabase.from('aquapp_tratamientos').select('fecha, tipo_tratamiento, cliente_nombre');
+      const { data: trat } = await supabase.from('aquapp_tratamientos').select('fecha, tipo_tratamiento, cliente_nombre, motivo');
       if (muestras) setAquappMuestrasRaw(muestras);
-      if (trat) setAquappTratamientosRaw(trat);
+      if (trat) {
+        setAquappTratamientosRaw(trat.filter(t => (t.motivo || '').toLowerCase() !== 'companero'));
+      }
     };
 
     const fetchTareas = async () => {

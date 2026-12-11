@@ -220,7 +220,7 @@ const Dashboard = () => {
   const fetchMonthStats = useCallback(async (year, month) => {
     try {
       const [tratRes, muestrasRes, avisosRes, jornadasRes, tareasRes] = await Promise.all([
-        supabase.from('aquapp_tratamientos').select('fecha'),
+        supabase.from('aquapp_tratamientos').select('fecha, motivo'),
         supabase.from('aquapp_muestras').select('fecha, tipo_muestra'),
         supabase.from('avisomap_avisos').select('fecha'),
         supabase.from('workapp_jornadas').select('fecha, horas_calculadas, horas_extras'),
@@ -232,7 +232,7 @@ const Dashboard = () => {
 
       const isTorreMuestra = (r) => (r.tipo_muestra || '').trim().toLowerCase() === 'torre';
 
-      const allTrat = tratRes.data || [];
+      const allTrat = (tratRes.data || []).filter(r => (r.motivo || '').toLowerCase() !== 'companero');
       const allMuestrasRaw = muestrasRes.data || [];
       const allTorres = allMuestrasRaw.filter(isTorreMuestra);
       const allMuestras = allMuestrasRaw.filter(r => !isTorreMuestra(r));

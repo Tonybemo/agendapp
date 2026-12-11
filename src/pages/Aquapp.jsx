@@ -3,7 +3,7 @@ import {
   Droplet, Lock, Bell, Settings, WifiOff, Home, 
   Wind, Thermometer, Calendar, Search, ChevronDown, ChevronUp, ChevronRight, ChevronLeft,
   FlaskConical, Factory, SprayCan, Edit3, Trash2, Clock, Plus, PlusCircle, BookOpen, Bug, Box, Download, BarChart2, CheckCircle2, Zap, Waves, Folder, X, Navigation,
-  Smartphone, CalendarDays, List, AlertTriangle, EyeOff, RotateCcw
+  Smartphone, CalendarDays, List, AlertTriangle, EyeOff, RotateCcw, UserCheck
 } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip as RechartsTooltip, CartesianGrid, ReferenceDot } from 'recharts';
@@ -143,10 +143,11 @@ const Aquapp = ({ initialTab }) => {
   };
 
   const parseTratamientoFotos = (item) => {
-    if (!item) return { antes: null, despues: null, cleanNotas: '' };
+    if (!item) return { antes: null, despues: null, cleanNotas: '', companero: null, isCompanero: false };
     let cleanNotas = item.notas || '';
     let antes = item.foto_antes || null;
     let despues = item.foto_despues || null;
+    let companero = null;
 
     if (cleanNotas && cleanNotas.includes('<!-- FOTOS:')) {
       try {
@@ -159,7 +160,20 @@ const Aquapp = ({ initialTab }) => {
         }
       } catch (e) {}
     }
-    return { antes, despues, cleanNotas };
+
+    if (cleanNotas && cleanNotas.includes('<!-- COMPANERO:')) {
+      try {
+        const compMatch = cleanNotas.match(/<!--\s*COMPANERO:\s*(\{.*?\})\s*-->/);
+        if (compMatch) {
+          const compMeta = JSON.parse(compMatch[1]);
+          if (compMeta?.nombre) companero = String(compMeta.nombre).trim();
+          cleanNotas = cleanNotas.replace(/<!--\s*COMPANERO:\s*\{.*?\}\s*-->/, '').trim();
+        }
+      } catch (e) {}
+    }
+
+    const isCompanero = (item?.motivo || '').toLowerCase() === 'companero' || Boolean(companero);
+    return { antes, despues, cleanNotas, companero, isCompanero };
   };
 
   const MONTH_NAMES_FULL = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -253,8 +267,17 @@ const Aquapp = ({ initialTab }) => {
     return map[monthName] || (monthName ? monthName.substring(0, 3) : '');
   };
 
-  const getMotivoStyle = (motivo) => {
+  const getMotivoStyle = (motivo, companero = null) => {
     const m = (motivo || '').toLowerCase();
+    if (m === 'companero' || companero) {
+      return {
+        label: companero ? `Compañero: ${companero}` : 'Hecho por compañero',
+        color: '#0369a1',
+        bg: '#e0f2fe',
+        isHigh: false,
+        isCompanero: true
+      };
+    }
     if (m.includes('prev')) return { label: 'Prevención', color: '#15803d', bg: '#dcfce7', isHigh: false };
     if (m.includes('recuento') || m.includes('alto')) return { label: 'Recuento Alto ⚠️', color: '#b91c1c', bg: '#fee2e2', isHigh: true };
     return { label: motivo || 'Motivo', color: 'var(--text-secondary)', bg: '#f1f5f9', isHigh: false };
@@ -437,7 +460,96 @@ const Aquapp = ({ initialTab }) => {
       return {};
     }
   });
-  const [selectedCalTratModal, setSelectedCalTratModal] = useState(null); // { item, isPendingRenewal, targetYear }
+  const [selectedCalTratModal, setSelectedCalTratModal] = useState(null); // { item, isPendingRenewal, isOverdue, targetYear }
+  const [showCompaneroForm, setShowCompaneroForm] = useState(false);
+  const [companeroForm, setCompaneroForm] = useState({ nombre: '', fecha: '', tipo: 'choque_termico', notas: '' });
+  const [savingCompanero, setSavingCompanero] = useState(false);
+
+  const closeCalTratModal = () => {
+    setSelectedCalTratModal(null);
+    setShowCompaneroForm(false);
+  };
+
+  const openCompaneroForm = (item, targetYear, isEdit = false) => {
+    const { companero, cleanNotas } = parseTratamientoFotos(item);
+    const cat = getTratCategoryKey(item?.tipo_tratamiento);
+    const normalizedTipo = cat === 'hiper' ? 'hipercloracion' : cat === 'dep' ? 'limpieza_deposito' : 'choque_termico';
+
+    let defaultDate = new Date().toISOString().split('T')[0];
+    if (isEdit && item?.fecha) {
+      const clean = String(item.fecha).includes('T') ? String(item.fecha).split('T')[0] : String(item.fecha);
+      if (clean.includes('/')) {
+        const [d, m, y] = clean.split('/');
+        defaultDate = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      } else if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+        defaultDate = clean;
+      }
+    } else if (targetYear !== new Date().getFullYear()) {
+      const prevM = getRecordMonthIndex(item?.fecha);
+      const mNum = prevM >= 0 ? prevM + 1 : new Date().getMonth() + 1;
+      defaultDate = `${targetYear}-${String(mNum).padStart(2, '0')}-15`;
+    }
+
+    setCompaneroForm({
+      nombre: isEdit ? (companero || '') : '',
+      fecha: defaultDate,
+      tipo: normalizedTipo,
+      notas: isEdit ? (cleanNotas || '') : ''
+    });
+    setShowCompaneroForm(true);
+  };
+
+  const handleSaveCompaneroTratamiento = async () => {
+    if (!selectedCalTratModal?.item) return;
+    const nombre = companeroForm.nombre.trim();
+    if (!nombre) {
+      window.__toast?.error('Indica el nombre del compañero');
+      return;
+    }
+
+    const { item, isPendingRenewal } = selectedCalTratModal;
+    setSavingCompanero(true);
+    try {
+      const meta = JSON.stringify({ nombre });
+      const cleanTxt = companeroForm.notas.trim();
+      const finalNotas = cleanTxt
+        ? `${cleanTxt}\n<!-- COMPANERO: ${meta} -->`
+        : `<!-- COMPANERO: ${meta} -->`;
+
+      const payload = {
+        cliente_id: item.cliente_id || null,
+        cliente_nombre: item.cliente_nombre || '',
+        tipo_tratamiento: companeroForm.tipo || 'choque_termico',
+        motivo: 'companero',
+        fecha: companeroForm.fecha || new Date().toISOString().split('T')[0],
+        hora: null,
+        notas: finalNotas,
+        recordatorio: false,
+        recordatorio_dias: 15
+      };
+
+      let error = null;
+      if (!isPendingRenewal && item.id) {
+        const res = await supabase.from('aquapp_tratamientos').update(payload).eq('id', item.id);
+        error = res.error;
+      } else {
+        const res = await supabase.from('aquapp_tratamientos').insert([payload]).select();
+        error = res.error;
+      }
+
+      if (error) {
+        window.__toast?.error('Error al guardar constancia: ' + error.message);
+      } else {
+        await handleCargarTratamientos();
+        closeCalTratModal();
+        window.__toast?.success(`Constancia guardada (Compañero: ${nombre})`);
+      }
+    } catch (e) {
+      window.__toast?.error('Error de conexión al guardar');
+    } finally {
+      setSavingCompanero(false);
+    }
+  };
 
   const handleToggleShowPrevPending = (val) => {
     setShowPrevYearPending(val);
@@ -607,6 +719,15 @@ const Aquapp = ({ initialTab }) => {
 
   const tratamientosNoTorres = useMemo(() => {
     return tratamientosRaw.filter(t => !isTorreTratamiento(t));
+  }, [tratamientosRaw]);
+
+  const knownCompaneros = useMemo(() => {
+    const set = new Set();
+    tratamientosRaw.forEach(t => {
+      const { companero } = parseTratamientoFotos(t);
+      if (companero) set.add(companero);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'));
   }, [tratamientosRaw]);
 
   const calAvailableYears = useMemo(() => {
@@ -2016,7 +2137,8 @@ const Aquapp = ({ initialTab }) => {
   const renderTratamientoCard = (item) => {
     const theme = getTratamientoTheme(item.tipo_tratamiento);
     const IconComponent = theme.icon;
-    const motStyle = getMotivoStyle(item.motivo);
+    const { antes, despues, cleanNotas, companero } = parseTratamientoFotos(item);
+    const motStyle = getMotivoStyle(item.motivo, companero);
     const displayDate = formatDisplayDate(item.fecha);
     const displayTime = item.hora ? item.hora.substring(0, 5) : '-';
 
@@ -2233,22 +2355,31 @@ const Aquapp = ({ initialTab }) => {
                 <div className="aq-cal-banner-pills">
                   {doneThisMonth.map(item => {
                     const theme = getTratamientoTheme(item.tipo_tratamiento);
+                    const { companero, isCompanero } = parseTratamientoFotos(item);
                     return (
                       <button
                         key={item.id}
                         type="button"
-                        className="aq-cal-pill"
+                        className={`aq-cal-pill ${isCompanero ? 'is-companero' : ''}`}
                         style={{
                           '--pill-bg': theme.bgBadge,
                           '--pill-color': theme.badgeText,
                           '--pill-border': theme.border,
                           '--pill-dot': theme.color
                         }}
-                        onClick={() => setSelectedCalTratModal({ item, isPendingRenewal: false, isOverdue: false, targetYear: nowYear })}
-                        title={`${item.cliente_nombre || 'Cliente'} · ${theme.label} · ${formatDisplayDate(item.fecha)}`}
+                        onClick={() => {
+                          setShowCompaneroForm(false);
+                          setSelectedCalTratModal({ item, isPendingRenewal: false, isOverdue: false, targetYear: nowYear });
+                        }}
+                        title={`${item.cliente_nombre || 'Cliente'} · ${theme.label} · ${formatDisplayDate(item.fecha)}${isCompanero ? ` · Compañero: ${companero || 'Otro técnico'}` : ''}`}
                       >
                         <span className="aq-cal-pill-dot" />
                         <span className="aq-cal-pill-name">{item.cliente_nombre || 'Cliente'}</span>
+                        {isCompanero && (
+                          <span className="aq-cal-pill-comp">
+                            <UserCheck size={10} /> {companero || 'Comp.'}
+                          </span>
+                        )}
                         <span className="aq-cal-pill-meta">{getRecordDayNum(item.fecha) || ''}</span>
                       </button>
                     );
@@ -2473,22 +2604,31 @@ const Aquapp = ({ initialTab }) => {
                       <>
                         {m.done.map(item => {
                           const theme = getTratamientoTheme(item.tipo_tratamiento);
+                          const { companero, isCompanero } = parseTratamientoFotos(item);
                           return (
                             <button
                               key={item.id}
                               type="button"
-                              className="aq-cal-pill"
+                              className={`aq-cal-pill ${isCompanero ? 'is-companero' : ''}`}
                               style={{
                                 '--pill-bg': theme.bgBadge,
                                 '--pill-color': theme.badgeText,
                                 '--pill-border': theme.border,
                                 '--pill-dot': theme.color
                               }}
-                              onClick={() => setSelectedCalTratModal({ item, isPendingRenewal: false, targetYear: calTratYear })}
-                              title={`${item.cliente_nombre || 'Cliente'} · ${theme.label} · ${formatDisplayDate(item.fecha)}`}
+                              onClick={() => {
+                                setShowCompaneroForm(false);
+                                setSelectedCalTratModal({ item, isPendingRenewal: false, targetYear: calTratYear });
+                              }}
+                              title={`${item.cliente_nombre || 'Cliente'} · ${theme.label} · ${formatDisplayDate(item.fecha)}${isCompanero ? ` · Compañero: ${companero || 'Otro técnico'}` : ''}`}
                             >
                               <span className="aq-cal-pill-dot" />
                               <span className="aq-cal-pill-name">{item.cliente_nombre || 'Cliente'}</span>
+                              {isCompanero && (
+                                <span className="aq-cal-pill-comp">
+                                  <UserCheck size={10} /> {companero || 'Comp.'}
+                                </span>
+                              )}
                               {item._offline && <span className="aq-cal-pill-meta">📱</span>}
                             </button>
                           );
@@ -3445,10 +3585,10 @@ const Aquapp = ({ initialTab }) => {
         const { item, isPendingRenewal, isOverdue, targetYear } = selectedCalTratModal;
         const theme = getTratamientoTheme(item.tipo_tratamiento);
         const IconComponent = theme.icon;
-        const motStyle = getMotivoStyle(item.motivo);
+        const { antes, despues, cleanNotas, companero, isCompanero } = parseTratamientoFotos(item);
+        const motStyle = getMotivoStyle(item.motivo, companero);
         const displayDate = formatDisplayDate(item.fecha);
         const displayTime = item.hora ? item.hora.substring(0, 5) : '-';
-        const { antes, despues, cleanNotas } = parseTratamientoFotos(item);
         const prevYearLabel = getRecordYear(item.fecha);
         const prevMonthIdx = getRecordMonthIndex(item.fecha);
         const prevMonthLabel = prevMonthIdx >= 0 ? MONTH_NAMES_FULL[prevMonthIdx] : '';
@@ -3456,7 +3596,7 @@ const Aquapp = ({ initialTab }) => {
         return (
           <div
             className="aq-cal-modal-overlay animate-fade-in"
-            onClick={() => setSelectedCalTratModal(null)}
+            onClick={closeCalTratModal}
           >
             <div className="aq-cal-modal-card" onClick={(e) => e.stopPropagation()}>
               {isPendingRenewal && (
@@ -3466,6 +3606,15 @@ const Aquapp = ({ initialTab }) => {
                     {isOverdue
                       ? <>Sin hacer todavía en <strong>{targetYear}</strong> · Último: <strong>{prevMonthLabel} {prevYearLabel}</strong></>
                       : <>Referencia de <strong>{prevYearLabel}</strong> · Pendiente de renovar en <strong>{targetYear}</strong></>}
+                  </span>
+                </div>
+              )}
+
+              {!isPendingRenewal && isCompanero && (
+                <div className="aq-cal-modal-companero-bar">
+                  <UserCheck size={15} />
+                  <span>
+                    Realizado por compañero: <strong>{companero || 'Otro técnico'}</strong> · Solo constancia
                   </span>
                 </div>
               )}
@@ -3481,7 +3630,7 @@ const Aquapp = ({ initialTab }) => {
                   <button
                     type="button"
                     className="aq-cal-modal-close"
-                    onClick={() => setSelectedCalTratModal(null)}
+                    onClick={closeCalTratModal}
                     title="Cerrar"
                   >
                     <X size={18} />
@@ -3568,70 +3717,162 @@ const Aquapp = ({ initialTab }) => {
                   </div>
                 )}
 
-                <div className="aq-cal-modal-actions">
-                  {isPendingRenewal ? (
-                    <>
+                {showCompaneroForm ? (
+                  <div className="aq-cal-comp-form animate-fade-in">
+                    <div className="aq-cal-comp-field">
+                      <label>Nombre del compañero *</label>
+                      <input
+                        type="text"
+                        placeholder="Ej: Carlos, Juan..."
+                        value={companeroForm.nombre}
+                        onChange={(e) => setCompaneroForm(prev => ({ ...prev, nombre: e.target.value }))}
+                        autoFocus
+                      />
+                      {knownCompaneros.length > 0 && (
+                        <div className="aq-cal-comp-chips">
+                          {knownCompaneros.map(name => (
+                            <button
+                              key={name}
+                              type="button"
+                              className={`aq-cal-comp-chip ${companeroForm.nombre.trim().toLowerCase() === name.toLowerCase() ? 'active' : ''}`}
+                              onClick={() => setCompaneroForm(prev => ({ ...prev, nombre: name }))}
+                            >
+                              {name}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="aq-cal-comp-row">
+                      <div className="aq-cal-comp-field">
+                        <label>Fecha aproximada</label>
+                        <input
+                          type="date"
+                          value={companeroForm.fecha}
+                          onChange={(e) => setCompaneroForm(prev => ({ ...prev, fecha: e.target.value }))}
+                        />
+                      </div>
+                      <div className="aq-cal-comp-field">
+                        <label>Tratamiento</label>
+                        <select
+                          value={companeroForm.tipo}
+                          onChange={(e) => setCompaneroForm(prev => ({ ...prev, tipo: e.target.value }))}
+                        >
+                          <option value="hipercloracion">Hipercloración</option>
+                          <option value="choque_termico">Choque Térmico</option>
+                          <option value="limpieza_deposito">Limp. Depósitos</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="aq-cal-comp-field">
+                      <label>Nota opcional</label>
+                      <input
+                        type="text"
+                        placeholder="Ej: Comentado en oficina, sin incidencias..."
+                        value={companeroForm.notas}
+                        onChange={(e) => setCompaneroForm(prev => ({ ...prev, notas: e.target.value }))}
+                      />
+                    </div>
+
+                    <div className="aq-cal-modal-actions" style={{ marginTop: '6px', paddingTop: '10px' }}>
                       <button
                         type="button"
                         className="aq-cal-modal-btn primary"
-                        onClick={() => {
-                          setSelectedCalTratModal(null);
-                          window.dispatchEvent(new CustomEvent('open-universal-form', {
-                            detail: { type: 'muestra', mode: 'tratamiento' }
-                          }));
-                        }}
+                        disabled={savingCompanero}
+                        onClick={handleSaveCompaneroTratamiento}
                       >
-                        <PlusCircle size={15} />
-                        <span>Registrar tratamiento</span>
+                        <UserCheck size={15} />
+                        <span>{savingCompanero ? 'Guardando...' : 'Guardar constancia'}</span>
                       </button>
                       <button
                         type="button"
                         className="aq-cal-modal-btn secondary"
-                        onClick={() => handleDismissRenewal(item, targetYear)}
+                        disabled={savingCompanero}
+                        onClick={() => setShowCompaneroForm(false)}
                       >
-                        <EyeOff size={15} />
-                        <span>Omitir en {targetYear} (compañero)</span>
+                        Cancelar
                       </button>
-                    </>
-                  ) : (
-                    <>
-                      {item.cliente_nombre && (
+                    </div>
+                  </div>
+                ) : (
+                  <div className="aq-cal-modal-actions">
+                    {isPendingRenewal ? (
+                      <>
                         <button
                           type="button"
-                          className="aq-cal-modal-btn secondary"
-                          onClick={() => openMapsForClient(item.cliente_nombre)}
-                        >
-                          <Navigation size={15} />
-                          <span>Cómo llegar</span>
-                        </button>
-                      )}
-                      <div className="admin-only" style={{ display: 'flex', gap: '8px', marginLeft: 'auto' }}>
-                        <button
-                          type="button"
-                          className="card-action-icon-btn edit"
-                          title="Editar Tratamiento"
+                          className="aq-cal-modal-btn primary"
                           onClick={() => {
-                            setSelectedCalTratModal(null);
-                            window.dispatchEvent(new CustomEvent('edit-record', { detail: { ...item, editType: 'tratamiento' } }));
+                            closeCalTratModal();
+                            window.dispatchEvent(new CustomEvent('open-universal-form', {
+                              detail: { type: 'muestra', mode: 'tratamiento' }
+                            }));
                           }}
                         >
-                          <Edit3 size={15} />
+                          <PlusCircle size={15} />
+                          <span>Registrar mío</span>
                         </button>
                         <button
                           type="button"
-                          className="card-action-icon-btn delete"
-                          title="Borrar Tratamiento"
-                          onClick={async () => {
-                            const deleted = await handleDeleteTratamiento(item.id);
-                            if (deleted) setSelectedCalTratModal(null);
-                          }}
+                          className="aq-cal-modal-btn companero"
+                          onClick={() => openCompaneroForm(item, targetYear, false)}
                         >
-                          <Trash2 size={15} />
+                          <UserCheck size={15} />
+                          <span>Hecho por compañero</span>
                         </button>
-                      </div>
-                    </>
-                  )}
-                </div>
+                        <button
+                          type="button"
+                          className="aq-cal-modal-link-dismiss"
+                          onClick={() => handleDismissRenewal(item, targetYear)}
+                        >
+                          Solo omitir en {targetYear} sin apuntar
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        {item.cliente_nombre && (
+                          <button
+                            type="button"
+                            className="aq-cal-modal-btn secondary"
+                            onClick={() => openMapsForClient(item.cliente_nombre)}
+                          >
+                            <Navigation size={15} />
+                            <span>Cómo llegar</span>
+                          </button>
+                        )}
+                        <div className="admin-only" style={{ display: 'flex', gap: '8px', marginLeft: 'auto' }}>
+                          <button
+                            type="button"
+                            className="card-action-icon-btn edit"
+                            title={isCompanero ? 'Editar constancia de compañero' : 'Editar Tratamiento'}
+                            onClick={() => {
+                              if (isCompanero) {
+                                openCompaneroForm(item, targetYear, true);
+                              } else {
+                                closeCalTratModal();
+                                window.dispatchEvent(new CustomEvent('edit-record', { detail: { ...item, editType: 'tratamiento' } }));
+                              }
+                            }}
+                          >
+                            <Edit3 size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="card-action-icon-btn delete"
+                            title="Borrar Tratamiento"
+                            onClick={async () => {
+                              const deleted = await handleDeleteTratamiento(item.id);
+                              if (deleted) closeCalTratModal();
+                            }}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </div>
