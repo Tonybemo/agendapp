@@ -4,7 +4,7 @@ import {
   CheckCircle2, Circle, Edit3, Trash2, Plus, Search, 
   Settings, MessageSquare, MoreVertical, LayoutGrid, Calendar as CalendarIcon,
   MinusCircle, X, FileDown, FileText, Check, Navigation,
-  ArrowDownAZ, ArrowUpZA
+  ArrowDownAZ, ArrowUpZA, Layers, Bug, FlaskConical, Thermometer, Wind, Droplet, ClipboardList
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -138,15 +138,17 @@ const Tareasapp = () => {
   const [exportMode, setExportMode] = useState('mes'); // 'mes' | 'dia'
   const [exportDay, setExportDay] = useState(1);
   const [exportIncludePending, setExportIncludePending] = useState(false);
-  const [activeView, setActiveView] = useState('clientes'); // 'clientes' | 'dias'
+  const [activeView, setActiveView] = useState('clientes'); // 'clientes' | 'servicios' | 'dias'
+  const [selectedServiceFilter, setSelectedServiceFilter] = useState(null);
   const [openMenuId, setOpenMenuId] = useState(null);
   const [clientSortOrder, setClientSortOrder] = useState(() => {
     return localStorage.getItem('tareas_client_sort_order') || 'az';
   });
 
-  // Reset day filter when month or year changes
+  // Reset day & service filter when month or year changes
   React.useEffect(() => {
     setSelectedDayFilter(null);
+    setSelectedServiceFilter(null);
   }, [currentMonth, currentYear]);
 
   // Close card dropdown menu on outside click
@@ -1031,6 +1033,115 @@ const Tareasapp = () => {
       });
   }, [tareasDelMes, searchQuery, selectedDayFilter, monthIdx, currentYear, filter, clientSortOrder]);
 
+  const getServiceTheme = (serviceName) => {
+    if (serviceName === 'Visitas Semanales') {
+      return { color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.12)', border: 'rgba(245, 158, 11, 0.35)', icon: CalendarIcon };
+    }
+    const s = (serviceName || '').toLowerCase();
+    if (s.includes('plaga')) {
+      return { color: '#10b981', bg: 'rgba(16, 185, 129, 0.12)', border: 'rgba(16, 185, 129, 0.35)', icon: Bug };
+    }
+    if (s.includes('muestra')) {
+      return { color: '#6366f1', bg: 'rgba(99, 102, 241, 0.12)', border: 'rgba(99, 102, 241, 0.35)', icon: FlaskConical };
+    }
+    if (s.includes('medici') || s.includes('temp') || s.includes('cloro')) {
+      return { color: '#0ea5e9', bg: 'rgba(14, 165, 233, 0.12)', border: 'rgba(14, 165, 233, 0.35)', icon: Thermometer };
+    }
+    if (s.includes('torre')) {
+      return { color: '#0284c7', bg: 'rgba(2, 132, 199, 0.12)', border: 'rgba(2, 132, 199, 0.35)', icon: Wind };
+    }
+    if (s.includes('hiper') || s.includes('choque') || s.includes('trat') || s.includes('dep') || s.includes('limp')) {
+      return { color: '#a855f7', bg: 'rgba(168, 85, 247, 0.12)', border: 'rgba(168, 85, 247, 0.35)', icon: Droplet };
+    }
+    return { color: '#64748b', bg: 'rgba(100, 116, 139, 0.12)', border: 'rgba(100, 116, 139, 0.3)', icon: ClipboardList };
+  };
+
+  const servicesGrouped = useMemo(() => {
+    const groupsMap = new Map();
+    const q = searchQuery.trim().toLowerCase();
+
+    tareasDelMes.forEach(t => {
+      (t.tasks || []).forEach(task => {
+        const isWeekly = (task.name || '').startsWith('Semana ') || t.frecuencia === 'semanal';
+        const rawServiceName = isWeekly ? 'Visitas Semanales' : ((task.name || 'Otros').trim() || 'Otros');
+        const normKey = rawServiceName.toLowerCase();
+
+        if (!groupsMap.has(normKey)) {
+          groupsMap.set(normKey, {
+            key: normKey,
+            serviceName: rawServiceName,
+            isWeekly,
+            total: 0,
+            completed: 0,
+            pending: 0,
+            visibleItems: []
+          });
+        }
+
+        const group = groupsMap.get(normKey);
+        group.total++;
+        const isDone = task.status === 'completed' || task.status === 'skipped';
+        if (isDone) group.completed++;
+        else group.pending++;
+
+        // Aplicar filtros visuales activos
+        if (selectedDayFilter) {
+          if (task.status !== 'completed' || !task.date) return;
+          const cleanDate = task.date.replace(/-/g, '/');
+          const parts = cleanDate.split('/');
+          if (parts.length !== 3) return;
+          const d = parseInt(parts[0], 10);
+          const m = parseInt(parts[1], 10) - 1;
+          const y = parseInt(parts[2], 10);
+          if (d !== selectedDayFilter || m !== monthIdx || (y && y !== currentYear)) return;
+        }
+
+        if (filter === 'Pendientes' && isDone) return;
+        if (filter === 'Completos' && !isDone) return;
+
+        if (q) {
+          const match =
+            (t.clientName || '').toLowerCase().includes(q) ||
+            rawServiceName.toLowerCase().includes(q) ||
+            (task.name || '').toLowerCase().includes(q);
+          if (!match) return;
+        }
+
+        group.visibleItems.push({
+          tareaId: t.id,
+          clientName: t.clientName,
+          notas: t.notas,
+          task,
+          subLabel: isWeekly ? task.name : null
+        });
+      });
+    });
+
+    const result = Array.from(groupsMap.values()).map(g => {
+      g.visibleItems.sort((a, b) => {
+        const nameA = a.clientName || '';
+        const nameB = b.clientName || '';
+        const cmp = clientSortOrder === 'za'
+          ? nameB.localeCompare(nameA, 'es', { sensitivity: 'base', numeric: true })
+          : nameA.localeCompare(nameB, 'es', { sensitivity: 'base', numeric: true });
+        if (cmp !== 0) return cmp;
+        return (a.subLabel || '').localeCompare(b.subLabel || '', 'es', { numeric: true });
+      });
+      g.percentage = g.total === 0 ? 0 : Math.round((g.completed / g.total) * 100);
+      return g;
+    });
+
+    // 'Visitas Semanales' al final; resto por mayor total descendente y luego alfabético
+    result.sort((a, b) => {
+      if (a.isWeekly && !b.isWeekly) return 1;
+      if (!a.isWeekly && b.isWeekly) return -1;
+      if (b.total !== a.total) return b.total - a.total;
+      return a.serviceName.localeCompare(b.serviceName, 'es', { sensitivity: 'base' });
+    });
+
+    return result;
+  }, [tareasDelMes, searchQuery, selectedDayFilter, monthIdx, currentYear, filter, clientSortOrder]);
+
   return (
     <div className="taskflow-container animate-fade-in">
       {/* Secondary Sidebar for Months & Mini Calendar */}
@@ -1156,6 +1267,14 @@ const Tareasapp = () => {
             >
               <LayoutGrid size={14} /> Clientes
             </button>
+            <button
+              type="button"
+              className={`toggle-btn ${activeView === 'servicios' ? 'active' : ''}`}
+              onClick={() => setActiveView('servicios')}
+              title="Vista agrupada por tipo de servicio"
+            >
+              <Layers size={14} /> Por Servicios {servicesGrouped.length > 0 && <span className="tf-toggle-count">{servicesGrouped.length}</span>}
+            </button>
             <button 
               type="button"
               className={`toggle-btn ${activeView === 'dias' ? 'active' : ''}`}
@@ -1170,7 +1289,13 @@ const Tareasapp = () => {
             <Search size={18} color="#94a3b8" />
             <input 
               type="text" 
-              placeholder={activeView === 'clientes' ? "Buscar cliente o actuación..." : "Buscar en días..."}
+              placeholder={
+                activeView === 'clientes'
+                  ? "Buscar cliente o actuación..."
+                  : activeView === 'servicios'
+                    ? "Buscar cliente o servicio..."
+                    : "Buscar en días..."
+              }
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -1187,7 +1312,7 @@ const Tareasapp = () => {
           </div>
 
           <div className="filter-pills">
-            {activeView === 'clientes' && (
+            {(activeView === 'clientes' || activeView === 'servicios') && (
               <>
                 <button 
                   className={`pill-btn ${filter === 'Todos' && !selectedDayFilter ? 'active' : ''}`}
@@ -1445,6 +1570,197 @@ const Tareasapp = () => {
                   </div>
                 );
               })
+            )}
+          </div>
+        ) : activeView === 'servicios' ? (
+          /* Vista agrupada Por Servicios */
+          <div className="tf-services-view animate-fade-in">
+            {servicesGrouped.length === 0 ? (
+              <div className="dash-recurrent-empty animate-fade-in" style={{ margin: '32px' }}>
+                <Layers size={44} color="var(--text-faint)" />
+                <p style={{ margin: '8px 0 0', fontWeight: '700', color: 'var(--text-main)', fontSize: '1.05rem' }}>
+                  No hay servicios programados en {currentMonth} {currentYear}
+                </p>
+                <p style={{ margin: '4px 0 16px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                  Añade una planificación de cliente para ver aquí el desglose por tipo de servicio.
+                </p>
+              </div>
+            ) : (
+              <>
+                {/* Resumen superior de carga por servicio */}
+                <div className="tf-services-summary">
+                  <button
+                    type="button"
+                    className={`tf-service-summary-pill ${!selectedServiceFilter ? 'active' : ''}`}
+                    style={{ '--svc-color': '#4f46e5', '--svc-bg': 'rgba(79, 70, 229, 0.1)', '--svc-border': 'rgba(79, 70, 229, 0.35)' }}
+                    onClick={() => setSelectedServiceFilter(null)}
+                  >
+                    <div className="tf-svc-pill-top">
+                      <span className="tf-svc-pill-icon"><Layers size={14} /></span>
+                      <span className="tf-svc-pill-name">Todos</span>
+                    </div>
+                    <div className="tf-svc-pill-stats">
+                      <span className="tf-svc-pill-rem">{pendientesCount > 0 ? `Quedan ${pendientesCount}` : '¡Todo hecho!'}</span>
+                      <span className="tf-svc-pill-frac">{completadosCount}/{totalActuaciones}</span>
+                    </div>
+                    <div className="tf-svc-mini-bar">
+                      <div className="tf-svc-mini-fill" style={{ width: `${globalProgress}%` }} />
+                    </div>
+                  </button>
+
+                  {servicesGrouped.map(s => {
+                    const theme = getServiceTheme(s.serviceName);
+                    const Icon = theme.icon;
+                    const isSelected = selectedServiceFilter === s.key;
+                    const allDone = s.pending === 0 && s.total > 0;
+                    return (
+                      <button
+                        key={s.key}
+                        type="button"
+                        className={`tf-service-summary-pill ${isSelected ? 'active' : ''} ${allDone ? 'all-done' : ''}`}
+                        style={{ '--svc-color': theme.color, '--svc-bg': theme.bg, '--svc-border': theme.border }}
+                        onClick={() => setSelectedServiceFilter(isSelected ? null : s.key)}
+                        title={`${s.serviceName}: ${s.completed} hechas de ${s.total} (quedan ${s.pending})`}
+                      >
+                        <div className="tf-svc-pill-top">
+                          <span className="tf-svc-pill-icon"><Icon size={14} /></span>
+                          <span className="tf-svc-pill-name">{s.serviceName}</span>
+                        </div>
+                        <div className="tf-svc-pill-stats">
+                          <span className="tf-svc-pill-rem">{allDone ? '¡Hecho!' : `Quedan ${s.pending}`}</span>
+                          <span className="tf-svc-pill-frac">{s.completed}/{s.total}</span>
+                        </div>
+                        <div className="tf-svc-mini-bar">
+                          <div className="tf-svc-mini-fill" style={{ width: `${s.percentage}%` }} />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Grid de bloques por servicio */}
+                {(() => {
+                  const displayedServices = servicesGrouped.filter(s => {
+                    if (selectedServiceFilter && s.key !== selectedServiceFilter) return false;
+                    if (!selectedServiceFilter && s.visibleItems.length === 0) return false;
+                    return true;
+                  });
+
+                  if (displayedServices.length === 0) {
+                    return (
+                      <div className="dash-recurrent-empty animate-fade-in" style={{ margin: '24px 0' }}>
+                        <Layers size={40} color="var(--text-faint)" />
+                        <p style={{ margin: '8px 0 0', fontWeight: '700', color: 'var(--text-main)' }}>
+                          No hay actuaciones que coincidan con el filtro actual
+                        </p>
+                        <p style={{ margin: '4px 0 12px', fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                          Prueba cambiando de Todos / Pendientes / Completos o limpiando la búsqueda.
+                        </p>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className={`tf-services-grid ${selectedServiceFilter ? 'single-focus' : ''}`}>
+                      {displayedServices.map(s => {
+                        const theme = getServiceTheme(s.serviceName);
+                        const Icon = theme.icon;
+                        const allDone = s.pending === 0 && s.total > 0;
+                        return (
+                          <div
+                            key={s.key}
+                            className={`tf-service-card ${allDone ? 'all-done' : ''}`}
+                            style={{ '--svc-color': theme.color, '--svc-bg': theme.bg, '--svc-border': theme.border }}
+                          >
+                            <div className="tf-service-card-header">
+                              <div className="tf-service-header-top">
+                                <div className="tf-service-title-wrap">
+                                  <div className="tf-service-icon-box">
+                                    <Icon size={18} />
+                                  </div>
+                                  <div>
+                                    <h3>{s.serviceName}</h3>
+                                    <p>
+                                      {s.completed} de {s.total} completadas ·{' '}
+                                      <strong>{allDone ? '¡Todo al día!' : `Quedan ${s.pending}`}</strong>
+                                    </p>
+                                  </div>
+                                </div>
+                                <span className="tf-service-pct-badge">{s.percentage}%</span>
+                              </div>
+                              <div className="tf-service-progress-bar">
+                                <div className="tf-service-progress-fill" style={{ width: `${s.percentage}%` }} />
+                              </div>
+                            </div>
+
+                            <div className="tf-service-list">
+                              {s.visibleItems.length === 0 ? (
+                                <div className="tf-service-empty-list">
+                                  Sin actuaciones en este filtro ({filter}).
+                                </div>
+                              ) : (
+                                s.visibleItems.map(item => {
+                                  const status = item.task.status;
+                                  const isCompleted = status === 'completed';
+                                  const isSkipped = status === 'skipped';
+                                  return (
+                                    <div
+                                      key={`${item.tareaId}-${item.task.id}`}
+                                      className={`tf-service-row ${isCompleted ? 'completed' : isSkipped ? 'skipped' : ''}`}
+                                    >
+                                      <div
+                                        className="tf-service-row-left"
+                                        onClick={() => toggleTask(item.tareaId, item.task.id)}
+                                        title="Pulsar para marcar / desmarcar como realizada"
+                                      >
+                                        {isCompleted ? (
+                                          <CheckCircle2 size={18} color="#22c55e" className="check-icon" />
+                                        ) : isSkipped ? (
+                                          <MinusCircle size={18} color="#94a3b8" className="check-icon" />
+                                        ) : (
+                                          <div className="empty-circle"></div>
+                                        )}
+                                        <div className="tf-service-client-info">
+                                          <span className="tf-service-client-name">{item.clientName}</span>
+                                          {item.subLabel && (
+                                            <span className="tf-service-sublabel">{item.subLabel}</span>
+                                          )}
+                                        </div>
+                                      </div>
+
+                                      <div className="tf-service-row-actions">
+                                        {item.task.date && (
+                                          <span className="tf-service-date-badge">{item.task.date}</span>
+                                        )}
+                                        {item.notas && (
+                                          <span title={item.notas} style={{ display: 'inline-flex', alignItems: 'center', cursor: 'help' }}>
+                                            <MessageSquare size={14} color="var(--color-danger)" />
+                                          </span>
+                                        )}
+                                        <button
+                                          type="button"
+                                          className="tf-service-nav-btn"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            openMapsForClient(item.clientName);
+                                          }}
+                                          title={`Cómo llegar a ${item.clientName} (Google Maps / Waze)`}
+                                        >
+                                          <Navigation size={14} />
+                                        </button>
+                                      </div>
+                                    </div>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </>
             )}
           </div>
         ) : (

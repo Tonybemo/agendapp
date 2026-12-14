@@ -231,6 +231,25 @@ const Aquapp = ({ initialTab }) => {
     return 0;
   };
 
+  const getRecordTimestamp = (fecha) => {
+    if (!fecha) return 0;
+    const clean = String(fecha).includes('T') ? String(fecha).split('T')[0] : String(fecha);
+    let d = 1, m = 1, y = 0;
+    if (clean.includes('/')) {
+      const parts = clean.split('/');
+      d = parseInt(parts[0], 10) || 1;
+      m = parseInt(parts[1], 10) || 1;
+      y = parseInt(parts[2], 10) || 0;
+    } else if (clean.includes('-')) {
+      const parts = clean.split('-');
+      y = parseInt(parts[0], 10) || 0;
+      m = parseInt(parts[1], 10) || 1;
+      d = parseInt(parts[2], 10) || 1;
+    }
+    if (!y) return 0;
+    return new Date(y, m - 1, d).getTime() || 0;
+  };
+
   const getRecordYear = (fecha) => {
     if (!fecha) return 'Desconocido';
     if (fecha.includes('/')) {
@@ -703,6 +722,12 @@ const Aquapp = ({ initialTab }) => {
       );
     }
 
+    list.sort((a, b) => {
+      const diff = getRecordTimestamp(b.fecha) - getRecordTimestamp(a.fecha);
+      if (diff !== 0) return diff;
+      return (b.hora || '').localeCompare(a.hora || '');
+    });
+
     return list;
   }, [tratamientosRaw, selectedFiltroTrat, selectedTratYear, selectedTratMonth, tratamientosTabSearch]);
 
@@ -829,7 +854,7 @@ const Aquapp = ({ initialTab }) => {
         .filter(t => getRecordYear(t.fecha) === yearStr && getRecordMonthIndex(t.fecha) === idx)
         .filter(matchesFilterAndSearch)
         .sort((a, b) => {
-          const dayDiff = getRecordDayNum(a.fecha) - getRecordDayNum(b.fecha);
+          const dayDiff = getRecordDayNum(b.fecha) - getRecordDayNum(a.fecha);
           if (dayDiff !== 0) return dayDiff;
           return (a.cliente_nombre || '').localeCompare(b.cliente_nombre || '');
         });
@@ -857,7 +882,7 @@ const Aquapp = ({ initialTab }) => {
 
     const doneThisMonth = tratamientosNoTorres
       .filter(t => getRecordYear(t.fecha) === nowYearStr && getRecordMonthIndex(t.fecha) === nowMonthIdx)
-      .sort((a, b) => getRecordDayNum(a.fecha) - getRecordDayNum(b.fecha));
+      .sort((a, b) => getRecordDayNum(b.fecha) - getRecordDayNum(a.fecha));
 
     const pendingByMonthNow = computePendingRenewalsForYear(nowYear);
     const pendingThisMonth = (pendingByMonthNow[nowMonthIdx] || [])
@@ -2628,6 +2653,9 @@ const Aquapp = ({ initialTab }) => {
                                 <span className="aq-cal-pill-comp">
                                   <UserCheck size={10} /> {companero || 'Comp.'}
                                 </span>
+                              )}
+                              {getRecordDayNum(item.fecha) > 0 && (
+                                <span className="aq-cal-pill-meta">{getRecordDayNum(item.fecha)}</span>
                               )}
                               {item._offline && <span className="aq-cal-pill-meta">📱</span>}
                             </button>
