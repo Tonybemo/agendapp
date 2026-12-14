@@ -1173,10 +1173,13 @@
 }
 
 .tf-services-view {
-  padding: 20px 32px 48px;
+  padding: 20px 32px 96px;
   display: flex;
   flex-direction: column;
   gap: 20px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .tf-services-summary {
@@ -1405,8 +1408,6 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 460px;
-  overflow-y: auto;
 }
 
 .tf-service-empty-list {
@@ -1503,7 +1504,7 @@
 
 @media (max-width: 768px) {
   .tf-services-view {
-    padding: 14px 12px 36px;
+    padding: 14px 12px 96px;
     gap: 14px;
   }
   .tf-services-summary {
