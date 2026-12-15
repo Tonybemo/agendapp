@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   CheckCircle2, Circle, Edit3, Trash2, Plus, Search, 
@@ -144,6 +144,10 @@ const Tareasapp = () => {
   const [clientSortOrder, setClientSortOrder] = useState(() => {
     return localStorage.getItem('tareas_client_sort_order') || 'az';
   });
+  const [currentScrollLetter, setCurrentScrollLetter] = useState('A');
+  const [isScrollingLetters, setIsScrollingLetters] = useState(false);
+  const clientsScrollRef = useRef(null);
+  const letterScrollTimeoutRef = useRef(null);
 
   // Reset day & service filter when month or year changes
   React.useEffect(() => {
@@ -1033,6 +1037,111 @@ const Tareasapp = () => {
       });
   }, [tareasDelMes, searchQuery, selectedDayFilter, monthIdx, currentYear, filter, clientSortOrder]);
 
+  const groupedTareasByLetter = useMemo(() => {
+    const groups = {};
+    currentTareas.forEach(tarea => {
+      const raw = (tarea.clientName || '').trim();
+      const cleanChar = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '')[0]?.toUpperCase() || '#';
+      const letter = /[A-Z]/.test(cleanChar) ? cleanChar : '#';
+      if (!groups[letter]) groups[letter] = [];
+      groups[letter].push(tarea);
+    });
+    return Object.keys(groups)
+      .sort((a, b) => {
+        if (a === '#') return 1;
+        if (b === '#') return -1;
+        return clientSortOrder === 'za' ? b.localeCompare(a) : a.localeCompare(b);
+      })
+      .map(letter => ({ letter, items: groups[letter] }));
+  }, [currentTareas, clientSortOrder]);
+
+  const availableClientLetters = useMemo(() => {
+    return groupedTareasByLetter.map(g => g.letter);
+  }, [groupedTareasByLetter]);
+
+  useEffect(() => {
+    if (availableClientLetters.length > 0 && !availableClientLetters.includes(currentScrollLetter)) {
+      setCurrentScrollLetter(availableClientLetters[0]);
+    }
+  }, [availableClientLetters, currentScrollLetter]);
+
+  const scrollToClientLetter = (letter) => {
+    const el = document.getElementById(`tf-letter-sec-${letter}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setCurrentScrollLetter(letter);
+      setIsScrollingLetters(true);
+      if (letterScrollTimeoutRef.current) clearTimeout(letterScrollTimeoutRef.current);
+      letterScrollTimeoutRef.current = setTimeout(() => {
+        setIsScrollingLetters(false);
+      }, 1000);
+    }
+  };
+
+  useEffect(() => {
+    if (activeView !== 'clientes') return;
+
+    const updateActiveLetter = (e) => {
+      const sections = document.querySelectorAll('.tf-letter-section');
+      if (sections.length === 0) return;
+
+      const scrollContainer = clientsScrollRef.current;
+      let triggerY = 180;
+      if (scrollContainer && e?.target === scrollContainer) {
+        triggerY = scrollContainer.getBoundingClientRect().top + 56;
+      } else if (scrollContainer && window.innerWidth > 768) {
+        triggerY = scrollContainer.getBoundingClientRect().top + 56;
+      }
+
+      let foundLetter = null;
+      sections.forEach(sec => {
+        const rect = sec.getBoundingClientRect();
+        if (rect.top <= triggerY) {
+          foundLetter = sec.getAttribute('data-letter');
+        }
+      });
+
+      if (!foundLetter && sections.length > 0) {
+        foundLetter = sections[0].getAttribute('data-letter');
+      }
+
+      if (foundLetter) {
+        setCurrentScrollLetter(foundLetter);
+      }
+
+      setIsScrollingLetters(true);
+      if (letterScrollTimeoutRef.current) {
+        clearTimeout(letterScrollTimeoutRef.current);
+      }
+      letterScrollTimeoutRef.current = setTimeout(() => {
+        setIsScrollingLetters(false);
+      }, 850);
+    };
+
+    const scrollContainer = clientsScrollRef.current;
+    const mainContainer = document.querySelector('.main-content');
+    if (scrollContainer) {
+      scrollContainer.addEventListener('scroll', updateActiveLetter, { passive: true });
+    }
+    window.addEventListener('scroll', updateActiveLetter, { passive: true });
+    if (mainContainer) {
+      mainContainer.addEventListener('scroll', updateActiveLetter, { passive: true });
+    }
+
+    return () => {
+      if (scrollContainer) {
+        scrollContainer.removeEventListener('scroll', updateActiveLetter);
+      }
+      window.removeEventListener('scroll', updateActiveLetter);
+      if (mainContainer) {
+        mainContainer.removeEventListener('scroll', updateActiveLetter);
+      }
+      if (letterScrollTimeoutRef.current) {
+        clearTimeout(letterScrollTimeoutRef.current);
+      }
+    };
+  }, [activeView, groupedTareasByLetter]);
+
   const getServiceTheme = (serviceName) => {
     if (serviceName === 'Visitas Semanales') {
       return { color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.12)', border: 'rgba(245, 158, 11, 0.35)', icon: CalendarIcon };
@@ -1764,134 +1873,196 @@ const Tareasapp = () => {
             )}
           </div>
         ) : (
-          /* Grid of Cards (Vista Clientes) */
-          <div className="taskflow-grid">
-            {currentTareas.map(tarea => {
-              const { total, completed, completedOrSkipped, percentage } = getProgressInfo(tarea);
-              const isFullyCompleted = total > 0 && percentage === 100;
-              
-              let cardColorClass = '';
-              if (isFullyCompleted) {
-                cardColorClass = 'status-completed'; // Rojo — completado
-              } else if (completed > 0) {
-                cardColorClass = 'status-partial'; // Amarillo — en progreso parcial
-              } else {
-                cardColorClass = 'status-pending'; // Verde — pendiente
-              }
+          /* Vista Clientes con Organizador Alfabético A-Z */
+          <div className="tf-clients-view">
+            {/* Indicador flotante de letra durante el scroll */}
+            {availableClientLetters.length > 1 && (
+              <div
+                className={`tf-scroll-letter-bubble ${isScrollingLetters ? 'visible' : ''}`}
+                aria-hidden="true"
+              >
+                <span className="tf-scroll-bubble-letter">{currentScrollLetter}</span>
+                <span className="tf-scroll-bubble-label">Letra</span>
+              </div>
+            )}
 
-              return (
-                <div key={tarea.id} className={`tf-card ${cardColorClass}`}>
-                  <div className="tf-card-header">
-                    <div className="tf-card-title">
-                      <h3>{tarea.clientName} {isFullyCompleted && <CheckCircle2 size={16} color="#dc2626" className="inline-check"/>}</h3>
-                      <p>
-                        {completed} de {total} completadas ({percentage}%)
-                      </p>
-                    </div>
-                    <div className="tf-card-actions" style={{position: 'relative'}}>
-                      <button
-                        type="button"
-                        onClick={() => openMapsForClient(tarea.clientName)}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          cursor: 'pointer',
-                          padding: '2px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          color: '#0284c7'
-                        }}
-                        title={`Cómo llegar a ${tarea.clientName} (Google Maps / Waze)`}
-                      >
-                        <Navigation size={16} />
-                      </button>
-                      <MessageSquare size={16} color={tarea.notas ? "var(--color-danger)" : "var(--text-faint)"} style={{cursor: 'pointer'}} onClick={() => addNote(tarea.id)}/>
-                      <MoreVertical 
-                        size={16} 
-                        color="var(--text-faint)" 
-                        style={{cursor: 'pointer'}} 
-                        onClick={(e) => { e.stopPropagation(); setOpenMenuId(openMenuId === tarea.id ? null : tarea.id); }}
-                      />
-                      {openMenuId === tarea.id && (
-                        <div className="card-menu-dropdown" style={{
-                          position: 'absolute', right: 0, top: '24px', 
-                          background: 'var(--bg-card)', border: '1px solid var(--border)', 
-                          borderRadius: '8px', padding: '6px', zIndex: 10, 
-                          boxShadow: 'var(--shadow-lg)', display: 'flex', flexDirection: 'column',
-                          minWidth: '160px', gap: '4px'
-                        }}>
-                          <button type="button" onClick={(e) => { e.stopPropagation(); handleMoveOrDuplicate(tarea.id, 'duplicate'); setOpenMenuId(null); }} style={{background: 'none', border: 'none', textAlign: 'left', padding: '8px', cursor: 'pointer', fontSize: '0.8rem', color: 'var(--text-main)', borderRadius: '4px'}}>Duplicar a otro mes</button>
-                          <button type="button" onClick={(e) => { e.stopPropagation(); handleMoveOrDuplicate(tarea.id, 'move'); setOpenMenuId(null); }} style={{background: 'none', border: 'none', textAlign: 'left', padding: '8px', cursor: 'pointer', fontSize: '0.8rem', color: 'var(--text-main)', borderRadius: '4px'}}>Mover a otro mes</button>
-                          <div style={{height: '1px', background: 'var(--border-light)', margin: '2px 0'}} />
-                          <button type="button" onClick={(e) => { e.stopPropagation(); deleteCard(tarea.id); setOpenMenuId(null); }} style={{background: 'none', border: 'none', textAlign: 'left', padding: '8px', cursor: 'pointer', fontSize: '0.8rem', color: 'var(--color-danger)', borderRadius: '4px'}}>Eliminar ficha</button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
+            {/* Barra horizontal de salto rápido A-Z */}
+            {availableClientLetters.length > 1 && (
+              <div className="tf-alphabet-strip" role="navigation" aria-label="Índice alfabético de clientes">
+                {availableClientLetters.map(letter => (
+                  <button
+                    key={letter}
+                    type="button"
+                    className={`tf-alphabet-pill ${currentScrollLetter === letter ? 'active' : ''}`}
+                    onClick={() => scrollToClientLetter(letter)}
+                    title={`Saltar a la letra ${letter}`}
+                  >
+                    {letter}
+                  </button>
+                ))}
+              </div>
+            )}
 
-                  <div className="tf-tasks">
-                    {tarea.tasks.map(task => (
-                      <div 
-                        key={task.id} 
-                        className={`tf-task-row ${task.status === 'completed' ? 'completed' : task.status === 'skipped' ? 'skipped' : ''}`}
-                      >
-                        <div className="tf-task-left" onClick={() => toggleTask(tarea.id, task.id)}>
-                          {task.status === 'completed' ? (
-                            <CheckCircle2 size={18} color="#22c55e" className="check-icon" />
-                          ) : task.status === 'skipped' ? (
-                            <MinusCircle size={18} color="#94a3b8" className="check-icon" />
-                          ) : (
-                            <div className="empty-circle"></div>
-                          )}
-                          <span className="tf-task-name">{task.name}</span>
-                        </div>
-                        {task.date && (
-                          <input 
-                            type="date" 
-                            className="tf-task-date-input"
-                            value={(() => {
-                              if (task.date === 'Hoy') return new Date().toISOString().split('T')[0];
-                              const parts = task.date.split('/');
-                              if (parts.length === 3) return `${parts[2]}-${parts[1]}-${parts[0]}`;
-                              return '';
-                            })()}
-                            onClick={(e) => e.stopPropagation()}
-                            onChange={(e) => changeTaskDate(tarea.id, task.id, e.target.value)} 
-                          />
-                        )}
-                        <div className="tf-task-right">
-                          <Trash2 size={14} className="action-icon" style={{cursor: 'pointer'}} onClick={(e) => { e.stopPropagation(); deleteTask(tarea.id, task.id); }} />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="btn-add-actuacion" style={{position: 'relative', padding: 0}}>
-                    <select 
-                      style={{width: '100%', appearance: 'none', background: 'transparent', border: 'none', padding: '12px', fontSize: '0.85rem', fontWeight: '600', color: 'var(--text-muted)', outline: 'none', cursor: 'pointer', textAlign: 'center'}}
-                      onChange={(e) => {
-                        if (e.target.value === '__custom__') {
-                          const customTask = window.prompt('Introduce el nombre de la nueva actuación:');
-                          if (customTask && customTask.trim()) {
-                            addTask(tarea.id, customTask.trim());
-                          }
-                          e.target.value = "";
-                        } else if (e.target.value) {
-                          addTask(tarea.id, e.target.value);
-                          e.target.value = ""; // Reset
-                        }
-                      }}
-                    >
-                      <option value="">+ Añadir actuación desglosada</option>
-                      {availableTaskOptions.map((tName) => (
-                        <option key={tName} value={tName}>{tName}</option>
-                      ))}
-                      <option value="__custom__">✏️ Otra actuación personalizada...</option>
-                    </select>
-                  </div>
+            {/* Listado agrupado por letra inicial */}
+            <div className="tf-clients-scroll-area" ref={clientsScrollRef}>
+              {groupedTareasByLetter.length === 0 ? (
+                <div className="dash-recurrent-empty animate-fade-in" style={{ margin: '24px 0' }}>
+                  <LayoutGrid size={42} color="var(--text-faint)" />
+                  <p style={{ margin: '8px 0 0', fontWeight: '700', color: 'var(--text-main)' }}>
+                    No se encontraron clientes en {currentMonth} {currentYear}
+                  </p>
+                  <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                    Prueba cambiando el filtro ({filter}) o limpiando la búsqueda.
+                  </p>
                 </div>
-              );
-            })}
+              ) : (
+                groupedTareasByLetter.map(({ letter, items }) => (
+                  <div
+                    key={letter}
+                    id={`tf-letter-sec-${letter}`}
+                    className="tf-letter-section"
+                    data-letter={letter}
+                  >
+                    <div className="tf-letter-section-header">
+                      <span className="tf-letter-badge">{letter}</span>
+                      <span className="tf-letter-count">
+                        {items.length} {items.length === 1 ? 'cliente' : 'clientes'}
+                      </span>
+                      <div className="tf-letter-divider-line" />
+                    </div>
+
+                    <div className="taskflow-grid tf-letter-grid">
+                      {items.map(tarea => {
+                        const { total, completed, completedOrSkipped, percentage } = getProgressInfo(tarea);
+                        const isFullyCompleted = total > 0 && percentage === 100;
+                        
+                        let cardColorClass = '';
+                        if (isFullyCompleted) {
+                          cardColorClass = 'status-completed'; // Rojo — completado
+                        } else if (completed > 0) {
+                          cardColorClass = 'status-partial'; // Amarillo — en progreso parcial
+                        } else {
+                          cardColorClass = 'status-pending'; // Verde — pendiente
+                        }
+
+                        return (
+                          <div key={tarea.id} className={`tf-card ${cardColorClass}`}>
+                            <div className="tf-card-header">
+                              <div className="tf-card-title">
+                                <h3>{tarea.clientName} {isFullyCompleted && <CheckCircle2 size={16} color="#dc2626" className="inline-check"/>}</h3>
+                                <p>
+                                  {completed} de {total} completadas ({percentage}%)
+                                </p>
+                              </div>
+                              <div className="tf-card-actions" style={{position: 'relative'}}>
+                                <button
+                                  type="button"
+                                  onClick={() => openMapsForClient(tarea.clientName)}
+                                  style={{
+                                    background: 'none',
+                                    border: 'none',
+                                    cursor: 'pointer',
+                                    padding: '2px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    color: '#0284c7'
+                                  }}
+                                  title={`Cómo llegar a ${tarea.clientName} (Google Maps / Waze)`}
+                                >
+                                  <Navigation size={16} />
+                                </button>
+                                <MessageSquare size={16} color={tarea.notas ? "var(--color-danger)" : "var(--text-faint)"} style={{cursor: 'pointer'}} onClick={() => addNote(tarea.id)}/>
+                                <MoreVertical 
+                                  size={16} 
+                                  color="var(--text-faint)" 
+                                  style={{cursor: 'pointer'}} 
+                                  onClick={(e) => { e.stopPropagation(); setOpenMenuId(openMenuId === tarea.id ? null : tarea.id); }}
+                                />
+                                {openMenuId === tarea.id && (
+                                  <div className="card-menu-dropdown" style={{
+                                    position: 'absolute', right: 0, top: '24px', 
+                                    background: 'var(--bg-card)', border: '1px solid var(--border)', 
+                                    borderRadius: '8px', padding: '6px', zIndex: 10, 
+                                    boxShadow: 'var(--shadow-lg)', display: 'flex', flexDirection: 'column',
+                                    minWidth: '160px', gap: '4px'
+                                  }}>
+                                    <button type="button" onClick={(e) => { e.stopPropagation(); handleMoveOrDuplicate(tarea.id, 'duplicate'); setOpenMenuId(null); }} style={{background: 'none', border: 'none', textAlign: 'left', padding: '8px', cursor: 'pointer', fontSize: '0.8rem', color: 'var(--text-main)', borderRadius: '4px'}}>Duplicar a otro mes</button>
+                                    <button type="button" onClick={(e) => { e.stopPropagation(); handleMoveOrDuplicate(tarea.id, 'move'); setOpenMenuId(null); }} style={{background: 'none', border: 'none', textAlign: 'left', padding: '8px', cursor: 'pointer', fontSize: '0.8rem', color: 'var(--text-main)', borderRadius: '4px'}}>Mover a otro mes</button>
+                                    <div style={{height: '1px', background: 'var(--border-light)', margin: '2px 0'}} />
+                                    <button type="button" onClick={(e) => { e.stopPropagation(); deleteCard(tarea.id); setOpenMenuId(null); }} style={{background: 'none', border: 'none', textAlign: 'left', padding: '8px', cursor: 'pointer', fontSize: '0.8rem', color: 'var(--color-danger)', borderRadius: '4px'}}>Eliminar ficha</button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="tf-tasks">
+                              {tarea.tasks.map(task => (
+                                <div 
+                                  key={task.id} 
+                                  className={`tf-task-row ${task.status === 'completed' ? 'completed' : task.status === 'skipped' ? 'skipped' : ''}`}
+                                >
+                                  <div className="tf-task-left" onClick={() => toggleTask(tarea.id, task.id)}>
+                                    {task.status === 'completed' ? (
+                                      <CheckCircle2 size={18} color="#22c55e" className="check-icon" />
+                                    ) : task.status === 'skipped' ? (
+                                      <MinusCircle size={18} color="#94a3b8" className="check-icon" />
+                                    ) : (
+                                      <div className="empty-circle"></div>
+                                    )}
+                                    <span className="tf-task-name">{task.name}</span>
+                                  </div>
+                                  {task.date && (
+                                    <input 
+                                      type="date" 
+                                      className="tf-task-date-input"
+                                      value={(() => {
+                                        if (task.date === 'Hoy') return new Date().toISOString().split('T')[0];
+                                        const parts = task.date.split('/');
+                                        if (parts.length === 3) return `${parts[2]}-${parts[1]}-${parts[0]}`;
+                                        return '';
+                                      })()}
+                                      onClick={(e) => e.stopPropagation()}
+                                      onChange={(e) => changeTaskDate(tarea.id, task.id, e.target.value)} 
+                                    />
+                                  )}
+                                  <div className="tf-task-right">
+                                    <Trash2 size={14} className="action-icon" style={{cursor: 'pointer'}} onClick={(e) => { e.stopPropagation(); deleteTask(tarea.id, task.id); }} />
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+
+                            <div className="btn-add-actuacion" style={{position: 'relative', padding: 0}}>
+                              <select 
+                                style={{width: '100%', appearance: 'none', background: 'transparent', border: 'none', padding: '12px', fontSize: '0.85rem', fontWeight: '600', color: 'var(--text-muted)', outline: 'none', cursor: 'pointer', textAlign: 'center'}}
+                                onChange={(e) => {
+                                  if (e.target.value === '__custom__') {
+                                    const customTask = window.prompt('Introduce el nombre de la nueva actuación:');
+                                    if (customTask && customTask.trim()) {
+                                      addTask(tarea.id, customTask.trim());
+                                    }
+                                    e.target.value = "";
+                                  } else if (e.target.value) {
+                                    addTask(tarea.id, e.target.value);
+                                    e.target.value = ""; // Reset
+                                  }
+                                }}
+                              >
+                                <option value="">+ Añadir actuación desglosada</option>
+                                {availableTaskOptions.map((tName) => (
+                                  <option key={tName} value={tName}>{tName}</option>
+                                ))}
+                                <option value="__custom__">✏️ Otra actuación personalizada...</option>
+                              </select>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         )}
       </main>

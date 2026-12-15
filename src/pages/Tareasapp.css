@@ -1527,3 +1527,209 @@
   }
 }
 
+/* ========================================================================
+   ORGANIZADOR ALFABÉTICO A-Z EN VISTA CLIENTES (TAREASAPP)
+   ======================================================================== */
+
+.tf-clients-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+.tf-alphabet-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 10px 32px;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border-light);
+  flex-shrink: 0;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.tf-alphabet-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.tf-alphabet-pill {
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--border);
+  background: var(--bg-main);
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.tf-alphabet-pill:hover {
+  background: var(--bg-card-hover);
+  color: var(--text-main);
+  border-color: var(--border-input, var(--border));
+  transform: translateY(-1px);
+}
+
+.tf-alphabet-pill.active {
+  background: var(--accent-tareas, #4f46e5);
+  color: #ffffff;
+  border-color: var(--accent-tareas, #4f46e5);
+  box-shadow: 0 2px 8px rgba(79, 70, 229, 0.32);
+  transform: scale(1.06);
+}
+
+.tf-clients-scroll-area {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 32px 96px;
+}
+
+.tf-letter-section {
+  margin-bottom: 22px;
+  scroll-margin-top: 12px;
+}
+
+.tf-letter-section-header {
+  position: sticky;
+  top: -16px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0 6px;
+  background: var(--bg-card-hover);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.tf-letter-badge {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: #eef2ff;
+  color: #4f46e5;
+  border: 1px solid rgba(79, 70, 229, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  font-weight: 900;
+  box-shadow: var(--shadow-xs, 0 1px 2px rgba(0, 0, 0, 0.04));
+  flex-shrink: 0;
+}
+
+.tf-letter-count {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.tf-letter-divider-line {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--border) 0%, transparent 100%);
+}
+
+.tf-letter-grid {
+  padding: 8px 0 0 0;
+  overflow: visible;
+  flex: none;
+}
+
+/* Indicador flotante durante el scroll */
+.tf-scroll-letter-bubble {
+  position: fixed;
+  right: 26px;
+  top: 50%;
+  transform: translateY(-50%) scale(0.6);
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 28px rgba(79, 70, 229, 0.45), 0 0 0 3px rgba(255, 255, 255, 0.4);
+  z-index: 9990;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1), transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tf-scroll-letter-bubble.visible {
+  opacity: 1;
+  transform: translateY(-50%) scale(1);
+}
+
+.tf-scroll-bubble-letter {
+  font-size: 1.65rem;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.tf-scroll-bubble-label {
+  font-size: 0.56rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.85;
+  font-weight: 800;
+  margin-top: 1px;
+}
+
+[data-theme='dark'] .tf-letter-badge {
+  background: rgba(99, 102, 241, 0.22);
+  color: #a5b4fc;
+  border-color: rgba(129, 140, 248, 0.35);
+}
+
+[data-theme='dark'] .tf-alphabet-pill.active {
+  background: #6366f1;
+  border-color: #6366f1;
+}
+
+@media (max-width: 768px) {
+  .tf-clients-view {
+    overflow: visible;
+  }
+  .tf-alphabet-strip {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    padding: 8px 12px;
+  }
+  .tf-clients-scroll-area {
+    overflow: visible;
+    padding: 10px 10px 96px;
+  }
+  .tf-letter-section {
+    scroll-margin-top: 56px;
+  }
+  .tf-letter-section-header {
+    top: 48px;
+  }
+  .tf-letter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 6px 0 0 0;
+    gap: 8px;
+  }
+}
+
+
