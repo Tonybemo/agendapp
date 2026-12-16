@@ -1840,4 +1840,166 @@
   }
 }
 
+/* === Tareas Grouped Stats (4 Macro Blocks + Side-by-Side Layout) === */
+.tareas-main-row {
+  align-items: start;
+}
+
+.tareas-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.tareas-group-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 13px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-main);
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  outline: none;
+}
+
+.tareas-group-card:hover,
+.tareas-group-card:focus-visible {
+  background: var(--bg-card-hover);
+  border-color: rgba(79, 70, 229, 0.35);
+}
+
+.tareas-group-card.expanded {
+  background: var(--bg-card-hover);
+  border-color: rgba(79, 70, 229, 0.35);
+}
+
+.tareas-group-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tareas-group-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.tareas-group-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.tareas-group-subcount {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 7px;
+  line-height: 1.2;
+}
+
+.tareas-group-chevron {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+}
+
+.tareas-group-numbers {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tareas-group-numbers strong:first-child {
+  color: var(--text-main);
+}
+
+.tareas-group-sublist {
+  margin-top: 6px;
+  padding-top: 10px;
+  padding-left: 12px;
+  border-top: 1px dashed var(--border);
+  border-left: 3px solid #6366f1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: default;
+}
+
+.tareas-sub-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tareas-sub-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+.tareas-sub-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.tareas-sub-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.tareas-sub-numbers {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tareas-sub-numbers strong:first-child {
+  color: var(--text-main);
+}
+
+.tareas-sub-bar-bg {
+  height: 6px;
+  background: var(--bg-card);
+  border-radius: 999px;
+  overflow: hidden;
+  display: flex;
+}
+
+.tareas-sub-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+@media (max-width: 900px) {
+  .tareas-main-row {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+}
+
+
+
 

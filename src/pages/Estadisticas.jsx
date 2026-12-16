@@ -27,6 +27,62 @@ const TASK_TYPE_COLORS = {
   'Otros': '#64748b'
 };
 
+const TASK_MACRO_COLORS = {
+  'Legionella': '#0ea5e9',
+  'Control de Plagas y Desinfección': '#f59e0b',
+  'Mediciones y Visitas Semanales': '#10b981',
+  'Residuos y Mantenimiento': '#6366f1'
+};
+
+const getTaskMacroGroup = (taskName) => {
+  const norm = String(taskName || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+  if (norm.startsWith('semana') || norm.includes('visita semanal') || norm.includes('medicion')) {
+    return 'Mediciones y Visitas Semanales';
+  }
+  if (
+    norm.includes('muestra') ||
+    norm.includes('hiperclor') ||
+    norm.includes('choque') ||
+    norm.includes('torre') ||
+    norm.includes('deposito') ||
+    norm.includes('jacuzzi') ||
+    norm.includes('piscina') ||
+    norm.includes('legionella') ||
+    norm.includes('bomba') ||
+    norm.includes('entrega de producto')
+  ) {
+    return 'Legionella';
+  }
+  if (
+    norm.includes('plaga') ||
+    norm.includes('desratiz') ||
+    norm.includes('desinsect') ||
+    norm.includes('desinfec') ||
+    norm.includes('raton') ||
+    norm.includes('rata') ||
+    norm.includes('roedor') ||
+    norm.includes('hormig') ||
+    norm.includes('avispa') ||
+    norm.includes('pulga') ||
+    norm.includes('cucaracha') ||
+    norm.includes('chinche') ||
+    norm.includes('mosca') ||
+    norm.includes('mosquito') ||
+    norm.includes('termita') ||
+    norm.includes('carcoma') ||
+    norm.includes('paloma') ||
+    norm.includes('aviso')
+  ) {
+    return 'Control de Plagas y Desinfección';
+  }
+  return 'Residuos y Mantenimiento';
+};
+
 const parseJornadaDate = (fecha) => {
   if (!fecha) return null;
   if (typeof fecha !== 'string') return null;
@@ -179,6 +235,10 @@ const Estadisticas = () => {
   const [tareasClientSectionOpen, setTareasClientSectionOpen] = useState(true);
   const [tareasDropdownClient, setTareasDropdownClient] = useState('all');
   const [tareasTypeMonthFilter, setTareasTypeMonthFilter] = useState('all');
+  const [expandedTaskGroups, setExpandedTaskGroups] = useState({});
+  const toggleTaskGroup = (groupName) => {
+    setExpandedTaskGroups(prev => ({ ...prev, [groupName]: !prev[groupName] }));
+  };
   const [tareasStats, setTareasStats] = useState({
     availableYears: [],
     completedChartData: [],
@@ -562,18 +622,42 @@ const Estadisticas = () => {
       ? list
       : list.filter(t => t.month === parseInt(tareasTypeMonthFilter, 10));
 
-    const typeMap = {};
+    const groupMap = {};
     filteredList.forEach(t => {
-      if (!typeMap[t.type]) typeMap[t.type] = { total: 0, realizadas: 0 };
-      typeMap[t.type].total++;
-      if (t.status === 'completed' || t.status === 'skipped') typeMap[t.type].realizadas++;
+      const groupName = t.group || getTaskMacroGroup(t.name);
+      const subType = t.type || 'Otros';
+      if (!groupMap[groupName]) {
+        groupMap[groupName] = { total: 0, realizadas: 0, subtypesMap: {} };
+      }
+      groupMap[groupName].total++;
+      if (!groupMap[groupName].subtypesMap[subType]) {
+        groupMap[groupName].subtypesMap[subType] = { total: 0, realizadas: 0 };
+      }
+      groupMap[groupName].subtypesMap[subType].total++;
+      if (t.status === 'completed' || t.status === 'skipped') {
+        groupMap[groupName].realizadas++;
+        groupMap[groupName].subtypesMap[subType].realizadas++;
+      }
     });
 
-    return Object.keys(typeMap)
-      .map(type => {
-        const { total, realizadas } = typeMap[type];
+    return Object.keys(groupMap)
+      .map(group => {
+        const { total, realizadas, subtypesMap } = groupMap[group];
         const pct = total > 0 ? Math.round((realizadas / total) * 100) : 0;
-        return { tipo: type, realizadas, total, pct };
+        const color = TASK_MACRO_COLORS[group] || '#6366f1';
+        const subtypes = Object.keys(subtypesMap)
+          .map(subTipo => {
+            const sub = subtypesMap[subTipo];
+            return {
+              tipo: subTipo,
+              realizadas: sub.realizadas,
+              total: sub.total,
+              pct: sub.total > 0 ? Math.round((sub.realizadas / sub.total) * 100) : 0,
+              color: TASK_TYPE_COLORS[subTipo] || color
+            };
+          })
+          .sort((a, b) => b.total - a.total);
+        return { group, color, realizadas, total, pct, subtypes };
       })
       .sort((a, b) => b.total - a.total);
   }, [tareasStats.yearTasks, tareasTypeMonthFilter]);
@@ -716,7 +800,8 @@ const Estadisticas = () => {
           month: taskMonth,
           client: clientName,
           auto: !!task.auto,
-          type: getTaskType(task.name)
+          type: getTaskType(task.name),
+          group: getTaskMacroGroup(task.name)
         });
       });
     });
@@ -736,12 +821,21 @@ const Estadisticas = () => {
     }));
 
     // Chart 2: Status breakdown per month
-    const statusByMonth = months.map((m, idx) => ({
-      mes: m,
-      Completadas: yearTasks.filter(t => t.status === 'completed' && t.month === idx).length,
-      Omitidas: yearTasks.filter(t => t.status === 'skipped' && t.month === idx).length,
-      Pendientes: yearTasks.filter(t => t.status === 'pending' && t.month === idx).length
-    }));
+    const statusByMonth = months.map((m, idx) => {
+      const completadas = yearTasks.filter(t => t.status === 'completed' && t.month === idx).length;
+      const omitidas = yearTasks.filter(t => t.status === 'skipped' && t.month === idx).length;
+      const pendientes = yearTasks.filter(t => t.status === 'pending' && t.month === idx).length;
+      const realizadas = completadas + omitidas;
+      const total = realizadas + pendientes;
+      const topLabel = total === 0 ? '' : (pendientes > 0 ? `${realizadas}/${total}` : `${realizadas}`);
+      return {
+        mes: m,
+        Completadas: completadas,
+        Omitidas: omitidas,
+        Pendientes: pendientes,
+        topLabel
+      };
+    });
 
     // KPIs - cumplimiento = (completed + skipped) / total, matching Tareasapp
     const totalCompleted = yearTasks.filter(t => t.status === 'completed').length;
@@ -1591,50 +1685,19 @@ const Estadisticas = () => {
         </div>
       </div>
 
-      {/* Charts Row */}
-      <div className="stats-charts-row">
-        {/* Chart 1: Completed per month */}
-        <div className="stats-chart-card modern-chart-card">
-          <div className="modern-chart-header">
-            <CalendarCheck size={18} color="#4f46e5" />
-            <h3>TAREAS COMPLETADAS</h3>
-          </div>
-          <div style={{ width: '100%', height: '240px' }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={tareasStats.completedChartData}
-                margin={{ top: 25, right: 10, left: 10, bottom: 5 }}
-              >
-                <XAxis 
-                  dataKey="mes" 
-                  axisLine={false} 
-                  tickLine={false} 
-                  tick={{ fill: 'var(--text-muted)', fontSize: 11, fontWeight: 600 }} 
-                />
-                <YAxis hide={true} domain={[0, 'dataMax + 4']} />
-                <RechartsTooltip 
-                  cursor={{ fill: 'rgba(79, 70, 229, 0.08)', radius: 6 }} 
-                  contentStyle={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-main)', borderRadius: '12px', border: '1px solid var(--border)', boxShadow: 'var(--shadow-md)', fontSize: '0.85rem' }}
-                />
-                <Bar dataKey="Completadas" fill="#4f46e5" radius={[6, 6, 0, 0]} barSize={22}>
-                  <LabelList dataKey="Completadas" position="top" fill="var(--text-secondary)" fontSize={11} fontWeight={700} formatter={(val) => val > 0 ? val : ''} />
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Chart 2: Status breakdown */}
+      {/* Charts & Breakdown Row (Opción A: Cumplimiento por mes + Actuaciones por tipo lado a lado) */}
+      <div className="stats-charts-row tareas-main-row">
+        {/* Cumplimiento por mes */}
         <div className="stats-chart-card modern-chart-card">
           <div className="modern-chart-header">
             <TrendingUp size={18} color="#22c55e" />
             <h3>CUMPLIMIENTO POR MES</h3>
           </div>
-          <div style={{ width: '100%', height: '240px' }}>
+          <div style={{ width: '100%', height: '260px' }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={tareasStats.statusChartData}
-                margin={{ top: 20, right: 10, left: 10, bottom: 5 }}
+                margin={{ top: 24, right: 10, left: 10, bottom: 5 }}
               >
                 <XAxis 
                   dataKey="mes" 
@@ -1642,7 +1705,7 @@ const Estadisticas = () => {
                   tickLine={false} 
                   tick={{ fill: 'var(--text-muted)', fontSize: 11, fontWeight: 600 }} 
                 />
-                <YAxis hide={true} />
+                <YAxis hide={true} domain={[0, 'dataMax + 14']} />
                 <RechartsTooltip 
                   cursor={{ fill: 'rgba(34, 197, 94, 0.08)', radius: 6 }} 
                   contentStyle={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-main)', borderRadius: '12px', border: '1px solid var(--border)', boxShadow: 'var(--shadow-md)', fontSize: '0.85rem' }}
@@ -1650,75 +1713,126 @@ const Estadisticas = () => {
                 <Legend verticalAlign="top" wrapperStyle={{ paddingBottom: '12px', fontSize: '0.75rem', fontWeight: 600 }} />
                 <Bar dataKey="Completadas" name="✅ Completadas" stackId="a" fill="#22c55e" />
                 <Bar dataKey="Omitidas" name="⏭️ Omitidas" stackId="a" fill="#f59e0b" />
-                <Bar dataKey="Pendientes" name="⏳ Pendientes" stackId="a" fill="#94a3b8" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="Pendientes" name="⏳ Pendientes" stackId="a" fill="#94a3b8" radius={[6, 6, 0, 0]}>
+                  <LabelList dataKey="topLabel" position="top" fill="var(--text-secondary)" fontSize={10} fontWeight={700} />
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
-      </div>
 
-      {/* Chart 3: Actuaciones por tipo (Monthly and Annual valuation) */}
-      <div className="stats-chart-card modern-chart-card" style={{ marginTop: '16px' }}>
-        <div className="modern-chart-header" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <Layers size={18} color="#4f46e5" />
-            <h3 style={{ margin: 0 }}>ACTUACIONES POR TIPO</h3>
-            <span className="client-count-pill" style={{ background: 'rgba(79, 70, 229, 0.12)', color: '#4f46e5' }}>
-              {currentTareasByType.reduce((acc, t) => acc + t.realizadas, 0)} de {currentTareasByType.reduce((acc, t) => acc + t.total, 0)} realizadas
-            </span>
+        {/* Actuaciones por tipo agrupadas en 4 bloques */}
+        <div className="stats-chart-card modern-chart-card">
+          <div className="modern-chart-header" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <Layers size={18} color="#4f46e5" />
+              <h3 style={{ margin: 0 }}>ACTUACIONES POR TIPO</h3>
+              <span className="client-count-pill" style={{ background: 'rgba(79, 70, 229, 0.12)', color: '#4f46e5' }}>
+                {currentTareasByType.reduce((acc, t) => acc + t.realizadas, 0)} de {currentTareasByType.reduce((acc, t) => acc + t.total, 0)} realizadas
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Filter size={14} color="var(--text-muted)" />
+              <select
+                value={tareasTypeMonthFilter}
+                onChange={(e) => setTareasTypeMonthFilter(e.target.value)}
+                className="stats-year-select"
+                style={{ padding: '6px 12px', fontSize: '0.82rem', background: 'var(--bg-card-hover)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)', cursor: 'pointer' }}
+              >
+                <option value="all">Todo el año {tareasYearFilter}</option>
+                {['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'].map((mesName, idx) => (
+                  <option key={mesName} value={idx}>{mesName}</option>
+                ))}
+              </select>
+            </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Filter size={14} color="var(--text-muted)" />
-            <select
-              value={tareasTypeMonthFilter}
-              onChange={(e) => setTareasTypeMonthFilter(e.target.value)}
-              className="stats-year-select"
-              style={{ padding: '6px 12px', fontSize: '0.82rem', background: 'var(--bg-card-hover)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)', cursor: 'pointer' }}
-            >
-              <option value="all">Todo el año {tareasYearFilter}</option>
-              {['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'].map((mesName, idx) => (
-                <option key={mesName} value={idx}>{mesName}</option>
-              ))}
-            </select>
-          </div>
+          {currentTareasByType.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '32px 16px', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+              No hay actuaciones registradas para este periodo.
+            </div>
+          ) : (
+            <div className="tareas-group-list">
+              {currentTareasByType.map(item => {
+                const isExpanded = !!expandedTaskGroups[item.group];
+                const subCount = item.subtypes.length;
+                return (
+                  <div
+                    key={item.group}
+                    className={`tareas-group-card ${isExpanded ? 'expanded' : ''}`}
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={isExpanded}
+                    onClick={() => toggleTaskGroup(item.group)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleTaskGroup(item.group);
+                      }
+                    }}
+                  >
+                    <div className="tareas-group-header">
+                      <span className="tareas-group-title">
+                        <span className="tareas-group-dot" style={{ backgroundColor: item.color }} />
+                        <span>{item.group}</span>
+                        <span className="tareas-group-subcount">
+                          {subCount} {subCount === 1 ? 'tipo' : 'tipos'}
+                        </span>
+                        <span className="tareas-group-chevron">
+                          {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                        </span>
+                      </span>
+                      <span className="tareas-group-numbers">
+                        <strong>{item.realizadas}</strong> de {item.total} · <strong style={{ color: item.color }}>{item.pct}%</strong>
+                      </span>
+                    </div>
+
+                    <div className="stats-bar-bg" style={{ height: '10px', backgroundColor: 'var(--bg-card-hover)', borderRadius: '999px', overflow: 'hidden', display: 'flex' }}>
+                      <div
+                        className="stats-bar-fill"
+                        style={{
+                          width: `${item.pct}%`,
+                          backgroundColor: item.color,
+                          borderRadius: '999px',
+                          transition: 'width 0.4s ease'
+                        }}
+                      />
+                    </div>
+
+                    {isExpanded && (
+                      <div
+                        className="tareas-group-sublist animate-fade-in"
+                        style={{ borderLeftColor: item.color }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {item.subtypes.map(sub => (
+                          <div key={sub.tipo} className="tareas-sub-item">
+                            <div className="tareas-sub-info">
+                              <span className="tareas-sub-name">
+                                <span className="tareas-sub-dot" style={{ backgroundColor: sub.color }} />
+                                {sub.tipo}
+                              </span>
+                              <span className="tareas-sub-numbers">
+                                <strong>{sub.realizadas}</strong> de {sub.total} · <strong style={{ color: sub.color }}>{sub.pct}%</strong>
+                              </span>
+                            </div>
+                            <div className="tareas-sub-bar-bg">
+                              <div
+                                className="tareas-sub-bar-fill"
+                                style={{ width: `${sub.pct}%`, backgroundColor: sub.color }}
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
-
-        {currentTareasByType.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '32px 16px', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-            No hay actuaciones registradas para este periodo.
-          </div>
-        ) : (
-          <div className="stats-bar-list" style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {currentTareasByType.map(item => {
-              const color = TASK_TYPE_COLORS[item.tipo] || '#6366f1';
-              return (
-                <div key={item.tipo} className="stats-bar-item">
-                  <div className="stats-bar-info" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', fontSize: '0.88rem' }}>
-                    <span style={{ fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: color, display: 'inline-block', flexShrink: 0 }} />
-                      {item.tipo}
-                    </span>
-                    <span className="stats-bar-numbers" style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                      <strong style={{ color: 'var(--text-main)' }}>{item.realizadas}</strong> de {item.total} · <strong style={{ color }}>{item.pct}%</strong>
-                    </span>
-                  </div>
-                  <div className="stats-bar-bg" style={{ height: '10px', backgroundColor: 'var(--bg-main)', borderRadius: '999px', overflow: 'hidden', display: 'flex' }}>
-                    <div
-                      className="stats-bar-fill"
-                      style={{
-                        width: `${item.pct}%`,
-                        backgroundColor: color,
-                        borderRadius: '999px',
-                        transition: 'width 0.4s ease'
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
       </div>
 
       {/* Client Summary Accordion - Collapsible */}
