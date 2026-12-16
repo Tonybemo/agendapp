@@ -11,39 +11,8 @@ import { mockLocalidadStats } from '../data/mockAvisomap';
 import { supabase } from '../lib/supabase';
 import { mockWorkappData } from '../data/mockWorkapp';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend, LabelList } from 'recharts';
+import ClientTimelineSummary from '../components/ClientTimelineSummary';
 import './Estadisticas.css';
-
-const TREATMENT_TYPES = [
-  { id: 'Hipercloracion', label: 'Hipercloración', color: '#a855f7' },
-  { id: 'Choque', label: 'Choque', color: '#f43f5e' },
-  { id: 'LimpTorres', label: 'L. Torres', color: '#3b82f6' },
-  { id: 'LimpDep', label: 'L. Depósitos', color: '#10b981' },
-  { id: 'Estandar', label: 'M. Estándar', color: '#eab308' },
-  { id: 'Torre', label: 'M. Torre', color: '#f97316' },
-  { id: 'Piscina/Jacuzzi', label: 'M. Piscina/Jac.', color: '#06b6d4' }
-];
-
-const TREATMENT_COLOR_MAP = {
-  'Hipercloracion': '#a855f7',
-  'Choque': '#f43f5e',
-  'LimpTorres': '#3b82f6',
-  'LimpDep': '#10b981',
-  'Estandar': '#eab308',
-  'Torre': '#f97316',
-  'Piscina/Jacuzzi': '#06b6d4',
-  'Piscina': '#06b6d4',
-  'Jacuzzi': '#06b6d4'
-};
-
-const TREATMENT_LABEL_MAP = {
-  'Hipercloracion': 'Hipercloración',
-  'Choque': 'Choque',
-  'LimpTorres': 'L. Torres',
-  'LimpDep': 'L. Depósitos',
-  'Estandar': 'M. Estándar',
-  'Torre': 'M. Torre',
-  'Piscina/Jacuzzi': 'M. Piscina/Jac.'
-};
 
 const TASK_TYPE_COLORS = {
   'Visitas Semanales': '#6366f1',
@@ -152,10 +121,8 @@ const Estadisticas = () => {
   // Aquapp State
   const [aquappMuestrasRaw, setAquappMuestrasRaw] = useState([]);
   const [aquappTratamientosRaw, setAquappTratamientosRaw] = useState([]);
+  const [aquappClientesMeta, setAquappClientesMeta] = useState([]);
   const [aquappYearFilter, setAquappYearFilter] = useState(() => localStorage.getItem('est_aquapp_year') || new Date().getFullYear().toString());
-  const [clientSearchQuery, setClientSearchQuery] = useState('');
-  const [selectedTreatmentFilters, setSelectedTreatmentFilters] = useState([]);
-  const [expandedClients, setExpandedClients] = useState({});
   const [aquappStats, setAquappStats] = useState({
     availableYears: [],
     muestrasChartData: [],
@@ -166,17 +133,12 @@ const Estadisticas = () => {
     mesPico: '-'
   });
 
-  const toggleTreatmentFilter = (typeId) => {
-    setSelectedTreatmentFilters(prev => 
-      prev.includes(typeId) ? prev.filter(t => t !== typeId) : [...prev, typeId]
-    );
-  };
-
-  const toggleClientExpand = (clientName) => {
-    setExpandedClients(prev => ({
-      ...prev,
-      [clientName]: !prev[clientName]
-    }));
+  const handleAquappYearChange = (newYear) => {
+    const val = String(newYear);
+    setAquappYearFilter(val);
+    try {
+      localStorage.setItem('est_aquapp_year', val);
+    } catch (e) {}
   };
 
   // Avisomap State
@@ -313,12 +275,16 @@ const Estadisticas = () => {
     };
 
     const fetchAquapp = async () => {
-      const { data: muestras } = await supabase.from('aquapp_muestras').select('fecha, cliente_nombre, tipo_muestra');
-      const { data: trat } = await supabase.from('aquapp_tratamientos').select('fecha, tipo_tratamiento, cliente_nombre, motivo');
-      if (muestras) setAquappMuestrasRaw(muestras);
-      if (trat) {
-        setAquappTratamientosRaw(trat.filter(t => (t.motivo || '').toLowerCase() !== 'companero'));
+      const [muestrasRes, tratRes, clientesRes] = await Promise.all([
+        supabase.from('aquapp_muestras').select('id, fecha, hora, cliente_nombre, tipo_muestra').limit(5000),
+        supabase.from('aquapp_tratamientos').select('id, fecha, hora, tipo_tratamiento, cliente_nombre, motivo').limit(5000),
+        supabase.from('clientes').select('id, name, address').limit(5000)
+      ]);
+      if (muestrasRes.data) setAquappMuestrasRaw(muestrasRes.data);
+      if (tratRes.data) {
+        setAquappTratamientosRaw(tratRes.data.filter(t => (t.motivo || '').toLowerCase() !== 'companero'));
       }
+      if (clientesRes.data) setAquappClientesMeta(clientesRes.data);
     };
 
     const fetchTareas = async () => {
@@ -450,23 +416,135 @@ const Estadisticas = () => {
     }
   }, [aquappMuestrasRaw, aquappTratamientosRaw, aquappYearFilter]);
 
-  const filteredClientList = useMemo(() => {
-    return (aquappStats.clientTableData || []).filter(client => {
-      // 1. Search by name
-      if (clientSearchQuery && !client.name.toLowerCase().includes(clientSearchQuery.toLowerCase())) {
-        return false;
-      }
-      // 2. Filter by selected treatment types
-      if (selectedTreatmentFilters.length > 0) {
-        const clientEvents = client.months.flat();
-        const hasSelectedType = selectedTreatmentFilters.some(filterType => 
-          clientEvents.some(ev => ev.type === filterType)
-        );
-        if (!hasSelectedType) return false;
-      }
-      return true;
+  const timelineAvailableYears = useMemo(() => {
+    const currentY = new Date().getFullYear();
+    const set = new Set();
+    for (let y = 2020; y <= currentY + 1; y++) {
+      set.add(String(y));
+    }
+    (aquappStats.availableYears || []).forEach(y => {
+      if (y) set.add(String(y));
     });
-  }, [aquappStats.clientTableData, clientSearchQuery, selectedTreatmentFilters]);
+    return Array.from(set).sort((a, b) => Number(b) - Number(a));
+  }, [aquappStats.availableYears]);
+
+  const timelineClientsData = useMemo(() => {
+    const targetYear = String(aquappYearFilter || new Date().getFullYear());
+
+    const parseAquappDate = (f) => {
+      if (!f) return null;
+      const clean = String(f).includes('T') ? String(f).split('T')[0] : String(f).trim();
+      let y = 0, m = 0, d = 1;
+      if (clean.includes('-')) {
+        const parts = clean.split('-');
+        y = parseInt(parts[0], 10) || 0;
+        m = parseInt(parts[1], 10) || 0;
+        d = parseInt(parts[2], 10) || 1;
+      } else if (clean.includes('/')) {
+        const parts = clean.split('/');
+        d = parseInt(parts[0], 10) || 1;
+        m = parseInt(parts[1], 10) || 0;
+        y = parseInt(parts[2], 10) || 0;
+      }
+      if (!y || m < 1 || m > 12) return null;
+      const dt = new Date(y, m - 1, d);
+      return {
+        year: String(y),
+        monthIdx: m - 1,
+        day: d,
+        isoDate: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+        timestamp: dt.getTime() || 0
+      };
+    };
+
+    const addressByName = new Map();
+    aquappClientesMeta.forEach(c => {
+      if (c.name && c.address) {
+        addressByName.set(c.name.trim().toLowerCase(), String(c.address).trim());
+      }
+    });
+
+    const clientsMap = new Map();
+    const ensureClient = (rawName) => {
+      const name = String(rawName || '').trim();
+      if (!name) return null;
+      if (!clientsMap.has(name)) {
+        clientsMap.set(name, {
+          name,
+          subtitle: addressByName.get(name.toLowerCase()) || '',
+          months: Array.from({ length: 12 }, () => []),
+          events: []
+        });
+      }
+      return clientsMap.get(name);
+    };
+
+    // 1. Muestras: agrupar puntos del mismo cliente, día y tipo en 1 visita/actuación
+    const muestraVisitSeen = new Set();
+    aquappMuestrasRaw.forEach((m, idx) => {
+      const parsed = parseAquappDate(m.fecha);
+      if (!parsed || parsed.year !== targetYear || !m.cliente_nombre) return;
+      const tLower = (m.tipo_muestra || '').toLowerCase();
+      let evType = 'Estandar';
+      if (tLower.includes('torre')) evType = 'Torre';
+      else if (tLower.includes('pisci') || tLower.includes('jac')) evType = 'Piscina/Jacuzzi';
+
+      const visitKey = `${m.cliente_nombre.trim().toLowerCase()}::${parsed.isoDate}::${evType}`;
+      if (muestraVisitSeen.has(visitKey)) return;
+      muestraVisitSeen.add(visitKey);
+
+      const entry = ensureClient(m.cliente_nombre);
+      if (!entry) return;
+      const ev = {
+        id: m.id || `m-${idx}-${parsed.isoDate}`,
+        type: evType,
+        fecha: parsed.isoDate,
+        year: parsed.year,
+        monthIdx: parsed.monthIdx,
+        day: parsed.day,
+        timestamp: parsed.timestamp,
+        tecnico: 'Propio'
+      };
+      entry.months[parsed.monthIdx].push(ev);
+      entry.events.push(ev);
+    });
+
+    // 2. Tratamientos individuales
+    aquappTratamientosRaw.forEach((t, idx) => {
+      const parsed = parseAquappDate(t.fecha);
+      if (!parsed || parsed.year !== targetYear || !t.cliente_nombre) return;
+      const tLower = (t.tipo_tratamiento || '').toLowerCase();
+      let evType = 'Hipercloracion';
+      if (tLower.includes('hiper')) evType = 'Hipercloracion';
+      else if (tLower.includes('choque')) evType = 'Choque';
+      else if (tLower.includes('torre')) evType = 'LimpTorres';
+      else if (tLower.includes('dep')) evType = 'LimpDep';
+
+      const entry = ensureClient(t.cliente_nombre);
+      if (!entry) return;
+      const ev = {
+        id: t.id || `t-${idx}-${parsed.isoDate}`,
+        type: evType,
+        fecha: parsed.isoDate,
+        year: parsed.year,
+        monthIdx: parsed.monthIdx,
+        day: parsed.day,
+        timestamp: parsed.timestamp,
+        tecnico: 'Propio'
+      };
+      entry.months[parsed.monthIdx].push(ev);
+      entry.events.push(ev);
+    });
+
+    return Array.from(clientsMap.values())
+      .filter(c => c.events.length > 0)
+      .map(c => {
+        c.events.sort((a, b) => a.timestamp - b.timestamp);
+        c.months.forEach(arr => arr.sort((a, b) => a.timestamp - b.timestamp));
+        return c;
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
+  }, [aquappMuestrasRaw, aquappTratamientosRaw, aquappClientesMeta, aquappYearFilter]);
 
   const filteredTareasClients = useMemo(() => {
     return (tareasStats.clientData || []).filter(c => {
@@ -803,7 +881,7 @@ const Estadisticas = () => {
             <Calendar size={16} color="var(--text-muted)" style={{marginRight: '8px'}} />
             <select 
               value={aquappYearFilter} 
-              onChange={(e) => setAquappYearFilter(e.target.value)}
+              onChange={(e) => handleAquappYearChange(e.target.value)}
               className="stats-year-select"
             >
               {aquappStats.availableYears?.length === 0 ? (
@@ -918,165 +996,13 @@ const Estadisticas = () => {
         </div>
       </div>
 
-      {/* Resumen por Cliente (Nuevo Acordeón Interactivo) */}
-      <div className="stats-chart-card client-summary-card">
-        {/* Card Header with Search */}
-        <div className="client-summary-header">
-          <div className="client-summary-title">
-            <Briefcase size={20} color="#0ea5e9" />
-            <h2>RESUMEN POR CLIENTE</h2>
-            <span className="client-count-pill">{filteredClientList.length}</span>
-          </div>
-
-          <div className="client-search-box">
-            <Search size={16} color="var(--text-muted)" />
-            <input 
-              type="text" 
-              placeholder="Buscar cliente..." 
-              value={clientSearchQuery}
-              onChange={(e) => setClientSearchQuery(e.target.value)}
-            />
-            {clientSearchQuery && (
-              <button 
-                type="button" 
-                className="search-clear-btn" 
-                onClick={() => setClientSearchQuery('')}
-                title="Borrar búsqueda"
-              >
-                <X size={16} />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Treatment Filter Chips */}
-        <div className="treatment-chips-bar">
-          {TREATMENT_TYPES.map(t => {
-            const isSelected = selectedTreatmentFilters.includes(t.id);
-            return (
-              <button
-                key={t.id}
-                type="button"
-                className={`treatment-filter-chip ${isSelected ? 'active' : ''}`}
-                style={{
-                  backgroundColor: isSelected ? t.color : `${t.color}18`,
-                  color: isSelected ? '#ffffff' : t.color,
-                  borderColor: isSelected ? t.color : `${t.color}40`
-                }}
-                onClick={() => toggleTreatmentFilter(t.id)}
-              >
-                <span className="chip-color-dot" style={{ backgroundColor: isSelected ? '#ffffff' : t.color }} />
-                <span>{t.label}</span>
-              </button>
-            );
-          })}
-          {selectedTreatmentFilters.length > 0 && (
-            <button 
-              type="button"
-              className="btn-clear-treatment-filters"
-              onClick={() => setSelectedTreatmentFilters([])}
-            >
-              ✕ Borrar filtros
-            </button>
-          )}
-        </div>
-
-        {/* Client Accordion List */}
-        <div className="client-accordion-list">
-          {filteredClientList.length === 0 ? (
-            <div className="client-empty-state">
-              <p style={{ fontWeight: 700, color: 'var(--text-muted)', margin: 0 }}>No se encontraron clientes</p>
-              <p style={{ fontSize: '0.82rem', color: 'var(--text-faint)', marginTop: '4px' }}>
-                Prueba a cambiar el texto de búsqueda o los filtros de tratamiento.
-              </p>
-            </div>
-          ) : (
-            filteredClientList.map(client => {
-              const isExpanded = !!expandedClients[client.name];
-              const allEvents = client.months.flat();
-              const totalTreatments = allEvents.length;
-              const distinctTypes = Array.from(new Set(allEvents.map(e => e.type)));
-
-              return (
-                <div key={client.name} className={`client-accordion-item ${isExpanded ? 'expanded' : ''}`}>
-                  {/* Collapsed Header */}
-                  <div 
-                    className="client-accordion-header"
-                    onClick={() => toggleClientExpand(client.name)}
-                    role="button"
-                    tabIndex={0}
-                    aria-expanded={isExpanded}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleClientExpand(client.name); }}}
-                  >
-                    <span className="client-name-text">{client.name}</span>
-
-                    <div className="client-header-right">
-                      {/* Distinct Treatment Dots */}
-                      <div className="client-treatment-dots">
-                        {distinctTypes.map(tType => (
-                          <span 
-                            key={tType} 
-                            className="client-type-dot"
-                            style={{ backgroundColor: TREATMENT_COLOR_MAP[tType] || '#64748b' }}
-                            title={TREATMENT_LABEL_MAP[tType] || tType}
-                          />
-                        ))}
-                      </div>
-
-                      {/* Badge count */}
-                      <span className="client-treatment-badge">
-                        {totalTreatments} {totalTreatments === 1 ? 'tratamiento' : 'tratamientos'}
-                      </span>
-
-                      {/* Chevron */}
-                      <span className="client-chevron-icon">
-                        {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Expanded Body: Timeline ENE-DIC */}
-                  {isExpanded && (
-                    <div className="client-accordion-body animate-fade-in">
-                      <div className="client-timeline-container">
-                        <div className="client-timeline-months-header">
-                          {['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'].map(m => (
-                            <span key={m} className="timeline-month-label">{m}</span>
-                          ))}
-                        </div>
-
-                        <div className="client-timeline-grid">
-                          {['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'].map((mStr, idx) => {
-                            const mEvents = client.months[idx] || [];
-                            return (
-                              <div key={mStr} className={`timeline-grid-cell ${mEvents.length > 0 ? 'has-events' : ''}`}>
-                                {mEvents.map((ev, eIdx) => {
-                                  const color = TREATMENT_COLOR_MAP[ev.type] || '#64748b';
-                                  const label = TREATMENT_LABEL_MAP[ev.type] || ev.type;
-                                  return (
-                                    <span 
-                                      key={eIdx}
-                                      className="timeline-badge-pill"
-                                      style={{ backgroundColor: color }}
-                                      title={`${mStr} · ${label}`}
-                                    >
-                                      {label}
-                                    </span>
-                                  );
-                                })}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </div>
-      </div>
+      {/* Resumen por Cliente (Línea de Tiempo Anual) */}
+      <ClientTimelineSummary
+        clients={timelineClientsData}
+        selectedYear={aquappYearFilter}
+        availableYears={timelineAvailableYears}
+        onYearChange={handleAquappYearChange}
+      />
     </div>
   );
 
