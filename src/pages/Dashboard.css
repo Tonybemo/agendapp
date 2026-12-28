@@ -1346,7 +1346,7 @@
 }
 
 .bento-card {
-  padding: 20px;
+  padding: 18px 20px;
   display: flex;
   flex-direction: column;
 }
@@ -1382,14 +1382,14 @@
 .bento-card-top {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
+  gap: 11px;
+  margin-bottom: 14px;
 }
 
 .bento-chip {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
   display: grid;
   place-items: center;
   flex: none;
@@ -1398,18 +1398,19 @@
 }
 
 .bento-card-title {
-  font-size: 0.98rem;
+  font-size: 1.14rem;
   font-weight: 800;
   color: var(--b-ink);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   line-height: 1.2;
 }
 
 .bento-value-row {
   display: flex;
-  align-items: baseline;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
+  margin-top: auto;
 }
 
 .bento-pill {
@@ -1452,12 +1453,21 @@
 }
 
 .bento-value {
-  font-size: 2.2rem;
+  font-size: 1.45rem;
   font-weight: 700;
-  line-height: 1.05;
+  line-height: 1;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
-  color: var(--b-ink);
+  color: var(--b-ink-2);
+  flex-shrink: 0;
+}
+
+.bento-value-sub {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--b-ink-3);
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
 }
 
 .bento-caption {
@@ -1469,9 +1479,11 @@
 /* ── Sparklines ──────────────────────────────────────────────────────────── */
 .bento-spark {
   display: block;
-  width: 100%;
-  height: 34px;
-  margin: 8px 0 10px;
+  flex: 1;
+  min-width: 56px;
+  max-width: 116px;
+  height: 24px;
+  margin: 0;
 }
 
 .bento-spark-line {
@@ -1515,7 +1527,12 @@
   justify-content: space-between;
   gap: 12px;
   margin-top: auto;
-  margin-bottom: 8px;
+  margin-bottom: 0;
+}
+
+.bento-tareas-count {
+  display: flex;
+  align-items: baseline;
 }
 
 .bento-grow {
@@ -1525,14 +1542,14 @@
 
 .bento-ringwrap {
   position: relative;
-  width: 52px;
-  height: 52px;
+  width: 44px;
+  height: 44px;
   flex: none;
 }
 
 .bento-ringwrap svg {
-  width: 52px;
-  height: 52px;
+  width: 44px;
+  height: 44px;
   display: block;
 }
 
@@ -1558,7 +1575,7 @@
   inset: 0;
   display: grid;
   place-items: center;
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   font-weight: 700;
   color: var(--b-ink);
 }
@@ -1567,7 +1584,7 @@
 .bento-stats {
   display: flex;
   margin-top: auto;
-  padding-top: 14px;
+  padding-top: 12px;
   border-top: 1px solid var(--b-border);
 }
 
@@ -1583,10 +1600,10 @@
 
 .bento-stat b {
   display: block;
-  font-size: 1.25rem;
+  font-size: 1.12rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--b-ink);
+  color: var(--b-ink-2);
 }
 
 .bento-stat span {
@@ -1603,9 +1620,9 @@
 .bento-tile {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
-  min-height: 72px;
+  gap: 11px;
+  padding: 12px 16px;
+  min-height: 56px;
   text-align: left;
   color: inherit;
   border-radius: 16px;
@@ -1639,9 +1656,12 @@
 
 .bento-tile-txt b {
   display: block;
-  font-size: 0.94rem;
+  font-size: 0.95rem;
   font-weight: 700;
   color: var(--b-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .bento-tile-txt span {
@@ -1721,25 +1741,31 @@
     grid-column: span 12;
   }
   .bento-card {
-    padding: 16px;
+    padding: 15px 16px;
   }
   .bento-metric:not(.bento-tareas-card) {
     padding: 14px;
   }
+  .bento-metric:not(.bento-tareas-card) .bento-card-top {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
   .bento-metric:not(.bento-tareas-card) .bento-chip {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
   }
   .bento-metric:not(.bento-tareas-card) .bento-card-title {
-    font-size: 0.88rem;
+    font-size: 0.98rem;
   }
   .bento-metric:not(.bento-tareas-card) .bento-value {
-    font-size: 1.75rem;
+    font-size: 1.3rem;
   }
   .bento-metric:not(.bento-tareas-card) .bento-spark {
-    height: 26px;
-    margin: 6px 0 8px;
+    height: 20px;
+    max-width: 84px;
+    min-width: 44px;
+    margin: 0;
   }
   .bento-metric:not(.bento-tareas-card) .bento-pill {
     font-size: 0.65rem;
@@ -1749,7 +1775,7 @@
     padding-left: 10px;
   }
   .bento-stat b {
-    font-size: 1.08rem;
+    font-size: 1.02rem;
   }
   .bento-stat span {
     font-size: 0.62rem;

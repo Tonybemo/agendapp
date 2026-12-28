@@ -63,8 +63,6 @@ const buildSparkBuckets = (items, year, month, bucketCount = 10) => {
   return buckets;
 };
 
-const calcDelta = (curr, prev) => (curr === 0 && prev === 0 ? null : curr - prev);
-
 const buildSparkPaths = (vals) => {
   if (!vals || vals.length === 0) return { line: '', fill: '' };
   const max = Math.max(...vals, 1);
@@ -73,13 +71,6 @@ const buildSparkPaths = (vals) => {
     .map((n, i) => `${i ? 'L' : 'M'}${(i * step).toFixed(1)},${(28 - (n / max) * 20).toFixed(1)}`)
     .join(' ');
   return { line, fill: `${line} L120,32 L0,32 Z` };
-};
-
-const getPillMeta = (delta) => {
-  if (delta === null || delta === undefined) return { cls: 'flat', text: '—', title: 'Sin datos respecto al mes anterior' };
-  if (delta > 0) return { cls: 'up', text: `↑ ${delta}`, title: `↑ ${delta} respecto al mes anterior` };
-  if (delta < 0) return { cls: 'down', text: `↓ ${Math.abs(delta)}`, title: `↓ ${Math.abs(delta)} respecto al mes anterior` };
-  return { cls: 'flat', text: '= 0', title: 'Sin cambio respecto al mes anterior' };
 };
 
 const Dashboard = () => {
@@ -227,9 +218,6 @@ const Dashboard = () => {
         supabase.from('tareas_programadas').select('mes, año, tareas_json'),
       ]);
 
-      const prevYear = month === 0 ? year - 1 : year;
-      const prevMonth = month === 0 ? 11 : month - 1;
-
       const isTorreMuestra = (r) => (r.tipo_muestra || '').trim().toLowerCase() === 'torre';
 
       const allTrat = (tratRes.data || []).filter(r => (r.motivo || '').toLowerCase() !== 'companero');
@@ -239,16 +227,9 @@ const Dashboard = () => {
       const allAvisos = avisosRes.data || [];
 
       const trat = allTrat.filter(r => isInMonth(r.fecha, year, month));
-      const prevTrat = allTrat.filter(r => isInMonth(r.fecha, prevYear, prevMonth));
-
       const muestras = allMuestras.filter(r => isInMonth(r.fecha, year, month));
-      const prevMuestras = allMuestras.filter(r => isInMonth(r.fecha, prevYear, prevMonth));
-
       const torres = allTorres.filter(r => isInMonth(r.fecha, year, month));
-      const prevTorres = allTorres.filter(r => isInMonth(r.fecha, prevYear, prevMonth));
-
       const avisos = allAvisos.filter(r => isInMonth(r.fecha, year, month));
-      const prevAvisos = allAvisos.filter(r => isInMonth(r.fecha, prevYear, prevMonth));
 
       const jornadas = (jornadasRes.data || []).filter(r => isInMonth(r.fecha, year, month));
 
@@ -282,16 +263,12 @@ const Dashboard = () => {
 
       setMonthStats({
         muestras: muestras.length,
-        muestrasDelta: calcDelta(muestras.length, prevMuestras.length),
         muestrasSpark: buildSparkBuckets(muestras, year, month),
         torres: torres.length,
-        torresDelta: calcDelta(torres.length, prevTorres.length),
         torresSpark: buildSparkBuckets(torres, year, month),
         tratamientos: trat.length,
-        tratamientosDelta: calcDelta(trat.length, prevTrat.length),
         tratamientosSpark: buildSparkBuckets(trat, year, month),
         avisos: avisos.length,
-        avisosDelta: calcDelta(avisos.length, prevAvisos.length),
         avisosSpark: buildSparkBuckets(avisos, year, month),
         jornadasDias: jornadas.length,
         totalHoras: totalHoras.toFixed(1),
@@ -335,11 +312,9 @@ const Dashboard = () => {
     {
       id: 'muestras',
       label: 'Muestras',
-      caption: 'Recogida y analíticas de agua',
       value: monthStats ? monthStats.muestras : null,
-      delta: monthStats ? monthStats.muestrasDelta : null,
       spark: monthStats ? monthStats.muestrasSpark : [],
-      icon: <Droplet size={18} strokeWidth={2} />,
+      icon: <Droplet size={20} strokeWidth={2} />,
       path: '/muestras',
       accentVar: 'var(--b-muestras)',
       delay: '.02s'
@@ -347,11 +322,9 @@ const Dashboard = () => {
     {
       id: 'torres',
       label: 'Torres',
-      caption: 'Control mensual de torres',
       value: monthStats ? monthStats.torres : null,
-      delta: monthStats ? monthStats.torresDelta : null,
       spark: monthStats ? monthStats.torresSpark : [],
-      icon: <Factory size={18} strokeWidth={2} />,
+      icon: <Factory size={20} strokeWidth={2} />,
       path: '/torres',
       accentVar: 'var(--b-torres)',
       delay: '.04s'
@@ -359,11 +332,9 @@ const Dashboard = () => {
     {
       id: 'tratamientos',
       label: 'Tratamientos',
-      caption: 'Desinfección y limpiezas',
       value: monthStats ? monthStats.tratamientos : null,
-      delta: monthStats ? monthStats.tratamientosDelta : null,
       spark: monthStats ? monthStats.tratamientosSpark : [],
-      icon: <FlaskConical size={18} strokeWidth={2} />,
+      icon: <FlaskConical size={20} strokeWidth={2} />,
       path: '/tratamientos',
       accentVar: 'var(--b-trat)',
       delay: '.06s'
@@ -371,11 +342,9 @@ const Dashboard = () => {
     {
       id: 'avisomap',
       label: 'Avisos Mapfre',
-      caption: 'Avisos de control de plagas',
       value: monthStats ? monthStats.avisos : null,
-      delta: monthStats ? monthStats.avisosDelta : null,
       spark: monthStats ? monthStats.avisosSpark : [],
-      icon: <MapPin size={18} strokeWidth={2} />,
+      icon: <MapPin size={20} strokeWidth={2} />,
       path: '/avisomap',
       accentVar: 'var(--b-avisos)',
       delay: '.08s'
@@ -386,7 +355,6 @@ const Dashboard = () => {
     {
       id: 'calculadora',
       title: 'Calculadora Técnica',
-      subtitle: 'Cloro, neutralización y conversor',
       icon: <Calculator size={16} strokeWidth={2} />,
       path: '/calculadora',
       accentVar: 'var(--b-muestras)',
@@ -396,7 +364,6 @@ const Dashboard = () => {
     {
       id: 'catalogo',
       title: 'Productos',
-      subtitle: 'Catálogo, fichas y registros',
       icon: <BookOpen size={16} strokeWidth={2} />,
       path: '/catalogo',
       accentVar: 'var(--b-trat)',
@@ -406,7 +373,6 @@ const Dashboard = () => {
     {
       id: 'calendario',
       title: 'Calendario Global',
-      subtitle: 'Agenda y actividad por día',
       icon: <Calendar size={16} strokeWidth={2} />,
       path: '/calendario',
       accentVar: 'var(--b-avisos)',
@@ -416,7 +382,6 @@ const Dashboard = () => {
     {
       id: 'estadisticas',
       title: 'Estadísticas',
-      subtitle: 'Gráficas y métricas anuales',
       icon: <BarChart2 size={16} strokeWidth={2} />,
       path: '/estadisticas',
       accentVar: 'var(--b-tareas)',
@@ -541,7 +506,6 @@ const Dashboard = () => {
         {/* Fila 1: 4 tarjetas métricas con sparkline */}
         {metricCards.map(card => {
           const { line, fill } = buildSparkPaths(card.spark);
-          const pill = monthStats ? getPillMeta(card.delta) : { cls: 'flat', text: '...', title: '' };
           const isEmpty = monthStats && card.spark.length === 0;
 
           return (
@@ -561,16 +525,12 @@ const Dashboard = () => {
 
               <div className="bento-value-row">
                 <div className="bento-value">{card.value !== null ? card.value : '—'}</div>
-                <span className={`bento-pill ${pill.cls}`} title={pill.title}>{pill.text}</span>
+                <svg className="bento-spark" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">
+                  {fill && <path className="bento-spark-fill" d={fill} />}
+                  {line && <path className="bento-spark-line" d={line} />}
+                  <line className="bento-spark-base" x1="0" y1="30" x2="120" y2="30" />
+                </svg>
               </div>
-
-              <svg className="bento-spark" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">
-                {fill && <path className="bento-spark-fill" d={fill} />}
-                {line && <path className="bento-spark-line" d={line} />}
-                <line className="bento-spark-base" x1="0" y1="30" x2="120" y2="30" />
-              </svg>
-
-              <div className="bento-caption">{card.caption}</div>
             </article>
           );
         })}
@@ -587,14 +547,17 @@ const Dashboard = () => {
               tabIndex={0}
             >
               <div className="bento-card-top">
-                <span className="bento-chip"><CalendarCheck size={18} strokeWidth={2} /></span>
+                <span className="bento-chip"><CalendarCheck size={20} strokeWidth={2} /></span>
                 <span className="bento-card-title">Tareas</span>
               </div>
               <div className="bento-tareas-body">
-                <div className="bento-grow">
-                  <div className="bento-value">
+                <div className="bento-grow bento-tareas-count">
+                  <span className="bento-value">
                     {monthStats ? monthStats.tareasCompletadas : '—'}
-                  </div>
+                  </span>
+                  {monthStats && (
+                    <span className="bento-value-sub">/ {monthStats.tareasTotal}</span>
+                  )}
                 </div>
                 <div className="bento-ringwrap" aria-label={`Progreso de tareas: ${tareasPct}%`}>
                   <svg viewBox="0 0 52 52">
@@ -610,9 +573,6 @@ const Dashboard = () => {
                   <b className="bento-ring-txt">{monthStats ? `${tareasPct}%` : '—'}</b>
                 </div>
               </div>
-              <div className="bento-caption">
-                {monthStats ? `de ${monthStats.tareasTotal} completadas` : 'Visitas mensuales'}
-              </div>
             </article>
 
             <article
@@ -624,7 +584,7 @@ const Dashboard = () => {
               tabIndex={0}
             >
               <div className="bento-card-top">
-                <span className="bento-chip"><Briefcase size={18} strokeWidth={2} /></span>
+                <span className="bento-chip"><Briefcase size={20} strokeWidth={2} /></span>
                 <span className="bento-card-title">Workapp · Jornada</span>
                 <span className="bento-pill accent">
                   {monthStats
@@ -639,11 +599,11 @@ const Dashboard = () => {
                 </div>
                 <div className="bento-stat">
                   <b>{monthStats ? `+${monthStats.totalExtras}h` : '—'}</b>
-                  <span>Horas extras</span>
+                  <span>Extras</span>
                 </div>
                 <div className="bento-stat">
                   <b>{monthStats ? `${monthStats.importe}€` : '—'}</b>
-                  <span>Importe extras</span>
+                  <span>Importe</span>
                 </div>
               </div>
             </article>
@@ -662,7 +622,6 @@ const Dashboard = () => {
             <span className="bento-chip">{tile.icon}</span>
             <span className="bento-tile-txt">
               <b>{tile.title}</b>
-              <span>{tile.subtitle}</span>
             </span>
             <span className="bento-chev"><ChevronRight size={15} /></span>
           </button>
