@@ -206,6 +206,7 @@ const Tareasapp = () => {
           month: t.mes,
           año: t.año,
           frecuencia: frec,
+          rawFrecuencia: t.frecuencia,
           tasks: t.tareas_json,
           notas: t.notas || ''
         };
@@ -473,7 +474,12 @@ const Tareasapp = () => {
     const tarea = tareas.find(t => t.id === tareaId);
     if (!tarea) return;
     
-    const targetMonth = window.prompt(`¿A qué mes quieres ${action === 'move' ? 'MOVER' : 'DUPLICAR'} esta ficha?\nEscribe el nombre del mes (ej: Octubre):`, "Octubre");
+    const currIdx = mesesNombres.findIndex(m => m.toLowerCase() === (tarea.month || '').toLowerCase());
+    const suggestedMonth = currIdx >= 0 && currIdx < 11 ? mesesNombres[currIdx + 1] : mesesNombres[11];
+    const targetMonth = window.prompt(
+      `¿A qué mes quieres ${action === 'move' ? 'MOVER' : 'DUPLICAR'} esta ficha?\nEscribe el nombre del mes (ej: ${suggestedMonth}):`,
+      suggestedMonth
+    );
     if (!targetMonth) return;
     
     const validMonth = mesesNombres.find(m => m.toLowerCase() === targetMonth.toLowerCase().trim());
@@ -491,12 +497,27 @@ const Tareasapp = () => {
         window.__toast?.error('Error al mover la ficha');
       }
     } else {
+      const baseFrec = tarea.frecuencia || 'puntual';
+      const dbFrecuencia = !tarea.clientId
+        ? (tarea.rawFrecuencia && tarea.rawFrecuencia.includes(':')
+            ? tarea.rawFrecuencia
+            : (tarea.clientName && tarea.clientName !== 'Cliente Borrado'
+                ? `${baseFrec}: ${tarea.clientName}`
+                : baseFrec))
+        : (tarea.rawFrecuencia || baseFrec);
+
       const newTask = {
          cliente_id: tarea.clientId,
          mes: validMonth,
          año: tarea.año,
-         frecuencia: tarea.frecuencia,
-         tareas_json: tarea.tasks.map(t => ({...t, status: 'pending', date: null, id: Date.now() + Math.random().toString(36)})),
+         frecuencia: dbFrecuencia,
+         tareas_json: (tarea.tasks || []).map(t => ({
+           ...t,
+           status: 'pending',
+           date: null,
+           auto: false,
+           id: Date.now() + Math.random().toString(36)
+         })),
          notas: tarea.notas
       };
       const { error } = await supabase.from('tareas_programadas').insert([newTask]);
