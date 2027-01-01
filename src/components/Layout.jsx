@@ -55,6 +55,17 @@ const Layout = ({ children }) => {
     localStorage.setItem('agendapp-theme', isDark ? 'dark' : 'light');
   }, [isDark]);
 
+  useEffect(() => {
+    const handleThemeSync = (e) => {
+      const next = e.detail;
+      if (next === 'dark' || next === 'light') {
+        setIsDark(next === 'dark');
+      }
+    };
+    window.addEventListener('agendapp-theme-change', handleThemeSync);
+    return () => window.removeEventListener('agendapp-theme-change', handleThemeSync);
+  }, []);
+
   // Font family & font size state with localStorage persistence
   const [selectedFont, setSelectedFont] = useState(() => {
     return localStorage.getItem('agendapp-font') || 'inter';

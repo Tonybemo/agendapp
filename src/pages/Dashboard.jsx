@@ -1,11 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import {
-  Droplet, MapPin, Briefcase, CalendarCheck, ChevronRight, ChevronLeft,
-  FlaskConical, Settings, Search, User, X, Navigation,
-  Calculator, BookOpen, Calendar, BarChart2, Factory
-} from 'lucide-react';
+import { Settings, Search, User, X, Navigation } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { openMapsForClient } from '../utils/navigation';
 import './Dashboard.css';
@@ -15,7 +11,7 @@ const MONTH_NAMES = [
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
 ];
 
-const RING_CIRCUMFERENCE = 131.95;
+const RING_CIRCUMFERENCE = 163.36;
 
 const parseDateForSort = (fechaStr) => {
   if (!fechaStr) return new Date(0);
@@ -48,7 +44,7 @@ const isInMonth = (fechaStr, year, month) => {
   return d.getFullYear() === year && d.getMonth() === month;
 };
 
-const buildSparkBuckets = (items, year, month, bucketCount = 10) => {
+const buildSparkBuckets = (items, year, month, bucketCount = 12) => {
   if (!items.length) return [];
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const buckets = Array(bucketCount).fill(0);
@@ -63,14 +59,26 @@ const buildSparkBuckets = (items, year, month, bucketCount = 10) => {
   return buckets;
 };
 
-const buildSparkPaths = (vals) => {
+const calcDelta = (curr, prev) => (curr === 0 && prev === 0 ? null : curr - prev);
+
+const sparkPath = (vals) => {
   if (!vals || vals.length === 0) return { line: '', fill: '' };
   const max = Math.max(...vals, 1);
   const step = 120 / (vals.length - 1 || 1);
   const line = vals
-    .map((n, i) => `${i ? 'L' : 'M'}${(i * step).toFixed(1)},${(28 - (n / max) * 20).toFixed(1)}`)
+    .map((n, i) => `${i ? 'L' : 'M'}${(i * step).toFixed(1)},${(21 - (n / max) * 16).toFixed(1)}`)
     .join(' ');
-  return { line, fill: `${line} L120,32 L0,32 Z` };
+  return { line, fill: `${line} L120,24 L0,24 Z` };
+};
+
+const getPillMeta = (delta) => {
+  if (delta === null || delta === undefined || delta === 0) {
+    return { cls: 'flat', text: '—', title: 'Sin cambio respecto al mes anterior' };
+  }
+  if (delta > 0) {
+    return { cls: 'up', text: `↑ ${delta}`, title: `↑ ${delta} respecto al mes anterior` };
+  }
+  return { cls: 'down', text: `↓ ${Math.abs(delta)}`, title: `↓ ${Math.abs(delta)} respecto al mes anterior` };
 };
 
 const Dashboard = () => {
@@ -93,7 +101,26 @@ const Dashboard = () => {
   const searchInputRef = useRef(null);
 
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.userAgent);
-  const isCurrentMonth = selectedYear === now.getFullYear() && selectedMonth === now.getMonth();
+
+  // Coordinar FAB y fondo de página en Dashboard Bento
+  useEffect(() => {
+    document.body.classList.add('on-dashboard-bento');
+    return () => {
+      document.body.classList.remove('on-dashboard-bento');
+    };
+  }, []);
+
+  const toggleTheme = () => {
+    const current = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+    const next = current === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem('agendapp-theme', next);
+    window.dispatchEvent(new CustomEvent('agendapp-theme-change', { detail: next }));
+  };
+
+  const handleOpenAddForm = () => {
+    window.dispatchEvent(new CustomEvent('open-universal-form'));
+  };
 
   // Atajo Ctrl+K / ⌘K para enfocar el buscador y Escape para limpiar
   useEffect(() => {
@@ -218,6 +245,9 @@ const Dashboard = () => {
         supabase.from('tareas_programadas').select('mes, año, tareas_json'),
       ]);
 
+      const prevYear = month === 0 ? year - 1 : year;
+      const prevMonth = month === 0 ? 11 : month - 1;
+
       const isTorreMuestra = (r) => (r.tipo_muestra || '').trim().toLowerCase() === 'torre';
 
       const allTrat = (tratRes.data || []).filter(r => (r.motivo || '').toLowerCase() !== 'companero');
@@ -227,9 +257,16 @@ const Dashboard = () => {
       const allAvisos = avisosRes.data || [];
 
       const trat = allTrat.filter(r => isInMonth(r.fecha, year, month));
+      const prevTrat = allTrat.filter(r => isInMonth(r.fecha, prevYear, prevMonth));
+
       const muestras = allMuestras.filter(r => isInMonth(r.fecha, year, month));
+      const prevMuestras = allMuestras.filter(r => isInMonth(r.fecha, prevYear, prevMonth));
+
       const torres = allTorres.filter(r => isInMonth(r.fecha, year, month));
+      const prevTorres = allTorres.filter(r => isInMonth(r.fecha, prevYear, prevMonth));
+
       const avisos = allAvisos.filter(r => isInMonth(r.fecha, year, month));
+      const prevAvisos = allAvisos.filter(r => isInMonth(r.fecha, prevYear, prevMonth));
 
       const jornadas = (jornadasRes.data || []).filter(r => isInMonth(r.fecha, year, month));
 
@@ -263,12 +300,16 @@ const Dashboard = () => {
 
       setMonthStats({
         muestras: muestras.length,
+        muestrasDelta: calcDelta(muestras.length, prevMuestras.length),
         muestrasSpark: buildSparkBuckets(muestras, year, month),
         torres: torres.length,
+        torresDelta: calcDelta(torres.length, prevTorres.length),
         torresSpark: buildSparkBuckets(torres, year, month),
         tratamientos: trat.length,
+        tratamientosDelta: calcDelta(trat.length, prevTrat.length),
         tratamientosSpark: buildSparkBuckets(trat, year, month),
         avisos: avisos.length,
+        avisosDelta: calcDelta(avisos.length, prevAvisos.length),
         avisosSpark: buildSparkBuckets(avisos, year, month),
         jornadasDias: jornadas.length,
         totalHoras: totalHoras.toFixed(1),
@@ -313,41 +354,41 @@ const Dashboard = () => {
       id: 'muestras',
       label: 'Muestras',
       value: monthStats ? monthStats.muestras : null,
+      delta: monthStats ? monthStats.muestrasDelta : null,
       spark: monthStats ? monthStats.muestrasSpark : [],
-      icon: <Droplet size={20} strokeWidth={2} />,
+      iconId: 'i-drop',
       path: '/muestras',
-      accentVar: 'var(--b-muestras)',
-      delay: '.02s'
+      accentVar: 'var(--c-muestras)'
     },
     {
       id: 'torres',
       label: 'Torres',
       value: monthStats ? monthStats.torres : null,
+      delta: monthStats ? monthStats.torresDelta : null,
       spark: monthStats ? monthStats.torresSpark : [],
-      icon: <Factory size={20} strokeWidth={2} />,
+      iconId: 'i-tower',
       path: '/torres',
-      accentVar: 'var(--b-torres)',
-      delay: '.04s'
+      accentVar: 'var(--c-torres)'
     },
     {
       id: 'tratamientos',
       label: 'Tratamientos',
       value: monthStats ? monthStats.tratamientos : null,
+      delta: monthStats ? monthStats.tratamientosDelta : null,
       spark: monthStats ? monthStats.tratamientosSpark : [],
-      icon: <FlaskConical size={20} strokeWidth={2} />,
+      iconId: 'i-flask',
       path: '/tratamientos',
-      accentVar: 'var(--b-trat)',
-      delay: '.06s'
+      accentVar: 'var(--c-trat)'
     },
     {
       id: 'avisomap',
       label: 'Avisos Mapfre',
       value: monthStats ? monthStats.avisos : null,
+      delta: monthStats ? monthStats.avisosDelta : null,
       spark: monthStats ? monthStats.avisosSpark : [],
-      icon: <MapPin size={20} strokeWidth={2} />,
+      iconId: 'i-pin',
       path: '/avisomap',
-      accentVar: 'var(--b-avisos)',
-      delay: '.08s'
+      accentVar: 'var(--c-avisos)'
     }
   ];
 
@@ -355,37 +396,37 @@ const Dashboard = () => {
     {
       id: 'calculadora',
       title: 'Calculadora Técnica',
-      icon: <Calculator size={16} strokeWidth={2} />,
+      subtitle: 'Cloro, neutralización y conversor',
+      iconId: 'i-calc',
       path: '/calculadora',
-      accentVar: 'var(--b-muestras)',
-      delay: '.17s',
+      accentVar: 'var(--c-muestras)',
       public: true
     },
     {
       id: 'catalogo',
       title: 'Productos',
-      icon: <BookOpen size={16} strokeWidth={2} />,
+      subtitle: 'Catálogo, fichas y registros',
+      iconId: 'i-book',
       path: '/catalogo',
-      accentVar: 'var(--b-trat)',
-      delay: '.20s',
+      accentVar: 'var(--c-trat)',
       public: false
     },
     {
       id: 'calendario',
       title: 'Calendario Global',
-      icon: <Calendar size={16} strokeWidth={2} />,
+      subtitle: 'Agenda y actividad por día',
+      iconId: 'i-cal',
       path: '/calendario',
-      accentVar: 'var(--b-avisos)',
-      delay: '.23s',
+      accentVar: 'var(--c-avisos)',
       public: true
     },
     {
       id: 'estadisticas',
       title: 'Estadísticas',
-      icon: <BarChart2 size={16} strokeWidth={2} />,
+      subtitle: 'Gráficas y métricas anuales',
+      iconId: 'i-chart',
       path: '/estadisticas',
-      accentVar: 'var(--b-tareas)',
-      delay: '.26s',
+      accentVar: 'var(--c-tareas)',
       public: false
     }
   ];
@@ -393,10 +434,72 @@ const Dashboard = () => {
   const visibleTiles = isAdmin ? toolTiles : toolTiles.filter(t => t.public);
   const tareasPct = monthStats ? monthStats.tareasPct : 0;
   const ringOffset = (RING_CIRCUMFERENCE * (1 - tareasPct / 100)).toFixed(2);
+  const extrasNum = monthStats ? parseFloat(monthStats.totalExtras) : 0;
 
   return (
-    <div className="bento-dashboard animate-fade-in">
-      {/* Cabecera Bento */}
+    <div className="bento-wrap">
+      {/* Sprite SVG inline */}
+      <svg style={{ display: 'none' }} aria-hidden="true">
+        <defs>
+          <symbol id="i-drop" viewBox="0 0 24 24">
+            <path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z" />
+          </symbol>
+          <symbol id="i-tower" viewBox="0 0 24 24">
+            <path d="M4 22h16M6 18h12M8 14h8M10 10h4M12 2v8" />
+          </symbol>
+          <symbol id="i-flask" viewBox="0 0 24 24">
+            <path d="M10 2v6L4.5 18a2 2 0 0 0 1.8 3h11.4a2 2 0 0 0 1.8-3L14 8V2" />
+            <path d="M8.5 2h7" />
+            <path d="M7 16h10" />
+          </symbol>
+          <symbol id="i-pin" viewBox="0 0 24 24">
+            <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z" />
+            <circle cx="12" cy="10" r="3" />
+          </symbol>
+          <symbol id="i-check" viewBox="0 0 24 24">
+            <rect x="3" y="3" width="18" height="18" rx="4" />
+            <path d="m9 12 2 2 4-4" />
+          </symbol>
+          <symbol id="i-case" viewBox="0 0 24 24">
+            <rect x="2" y="7" width="20" height="14" rx="2" />
+            <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" />
+          </symbol>
+          <symbol id="i-calc" viewBox="0 0 24 24">
+            <rect x="4" y="2" width="16" height="20" rx="2" />
+            <path d="M8 6h8" />
+            <path d="M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01" />
+          </symbol>
+          <symbol id="i-book" viewBox="0 0 24 24">
+            <path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z" />
+            <path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z" />
+          </symbol>
+          <symbol id="i-cal" viewBox="0 0 24 24">
+            <rect x="3" y="4" width="18" height="18" rx="2" />
+            <path d="M16 2v4M8 2v4M3 10h18" />
+          </symbol>
+          <symbol id="i-chart" viewBox="0 0 24 24">
+            <path d="M12 20V10M18 20V4M6 20v-4" />
+          </symbol>
+          <symbol id="i-cr" viewBox="0 0 24 24">
+            <path d="m9 18 6-6-6-6" />
+          </symbol>
+          <symbol id="i-cl" viewBox="0 0 24 24">
+            <path d="m15 18-6-6 6-6" />
+          </symbol>
+          <symbol id="i-moon" viewBox="0 0 24 24">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+          </symbol>
+          <symbol id="i-sun" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+          </symbol>
+          <symbol id="i-plus" viewBox="0 0 24 24">
+            <path d="M12 5v14M5 12h14" />
+          </symbol>
+        </defs>
+      </svg>
+
+      {/* Cabecera: selector de mes, Hoy, buscador y tema */}
       <header className="bento-topbar">
         <div className="bento-monthseg">
           <button
@@ -406,7 +509,7 @@ const Dashboard = () => {
             aria-label="Mes anterior"
             title="Mes anterior"
           >
-            <ChevronLeft size={16} />
+            <svg className="ic" width="16" height="16" aria-hidden="true"><use href="#i-cl" /></svg>
           </button>
           <span className="bento-mlabel">{MONTH_NAMES[selectedMonth]} {selectedYear}</span>
           <button
@@ -416,15 +519,13 @@ const Dashboard = () => {
             aria-label="Mes siguiente"
             title="Mes siguiente"
           >
-            <ChevronRight size={16} />
+            <svg className="ic" width="16" height="16" aria-hidden="true"><use href="#i-cr" /></svg>
           </button>
         </div>
 
-        {!isCurrentMonth && (
-          <button type="button" className="bento-btn-today" onClick={goToday}>
-            Hoy
-          </button>
-        )}
+        <button type="button" className="bento-btn-today" onClick={goToday}>
+          Hoy
+        </button>
 
         <div className="bento-search-wrap">
           <div className="bento-search">
@@ -488,85 +589,103 @@ const Dashboard = () => {
           )}
         </div>
 
-        {isAdmin && (
+        <div className="bento-topbar-actions">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => navigate('/gestor')}
+              className="bento-theme-btn"
+              title="Gestor Global (Avanzado)"
+              aria-label="Gestor Global"
+            >
+              <Settings size={16} />
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => navigate('/gestor')}
-            className="bento-iconbtn bento-settings-btn"
-            title="Gestor Global (Avanzado)"
-            aria-label="Gestor Global"
+            className="bento-theme-btn"
+            onClick={toggleTheme}
+            aria-label="Cambiar tema claro/oscuro"
+            title="Cambiar tema"
           >
-            <Settings size={17} />
+            <svg className="ic bento-ic-moon" width="16" height="16" aria-hidden="true"><use href="#i-moon" /></svg>
+            <svg className="ic bento-ic-sun" width="16" height="16" aria-hidden="true"><use href="#i-sun" /></svg>
           </button>
-        )}
+        </div>
       </header>
 
-      {/* Rejilla Bento */}
+      {/* Rejilla Bento Equilibrada */}
       <section className="bento-grid">
-        {/* Fila 1: 4 tarjetas métricas con sparkline */}
+        {/* Fila 1: 4 KPIs superiores (span 3 cada uno) */}
         {metricCards.map(card => {
-          const { line, fill } = buildSparkPaths(card.spark);
+          const { line, fill } = sparkPath(card.spark);
+          const pill = monthStats ? getPillMeta(card.delta) : { cls: 'flat', text: '—', title: '' };
           const isEmpty = monthStats && card.spark.length === 0;
 
           return (
             <article
               key={card.id}
-              className={`bento-card bento-metric ${isEmpty ? 'is-empty' : ''}`}
-              style={{ '--c': card.accentVar, '--d': card.delay }}
+              className={`bento-card bento-kpi ${isEmpty ? 'is-empty' : ''}`}
+              style={{ '--c': card.accentVar }}
               onClick={() => navigate(card.path)}
               onKeyDown={(e) => handleCardKeyDown(e, card.path)}
               role="button"
               tabIndex={0}
             >
-              <div className="bento-card-top">
-                <span className="bento-chip">{card.icon}</span>
-                <span className="bento-card-title">{card.label}</span>
+              <div className="bento-card-title">
+                <span className="bento-chip">
+                  <svg className="ic" width="16" height="16" aria-hidden="true"><use href={`#${card.iconId}`} /></svg>
+                </span>
+                <span className="bento-label">{card.label}</span>
               </div>
 
-              <div className="bento-value-row">
+              <div className="bento-val-row">
                 <div className="bento-value">{card.value !== null ? card.value : '—'}</div>
-                <svg className="bento-spark" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">
-                  {fill && <path className="bento-spark-fill" d={fill} />}
-                  {line && <path className="bento-spark-line" d={line} />}
-                  <line className="bento-spark-base" x1="0" y1="30" x2="120" y2="30" />
-                </svg>
+                <span className={`bento-pill ${pill.cls}`} title={pill.title}>{pill.text}</span>
               </div>
+
+              <svg className="bento-spark" viewBox="0 0 120 24" preserveAspectRatio="none" aria-hidden="true">
+                {fill && <path className="spark-fill" d={fill} />}
+                {line && <path className="spark-line" d={line} />}
+                <line className="spark-base" x1="0" y1="21" x2="120" y2="21" />
+              </svg>
             </article>
           );
         })}
 
-        {/* Fila 2: Tareas (mismo tamaño que KPI) + Workapp · Jornada (ancha) */}
+        {/* Fila 2: 2 tarjetas medias equilibradas (span 6 cada una) */}
         {isAdmin && (
           <>
             <article
-              className="bento-card bento-metric bento-tareas-card"
-              style={{ '--c': 'var(--b-tareas)', '--d': '.11s' }}
+              className="bento-card bento-mid"
+              style={{ '--c': 'var(--c-tareas)' }}
               onClick={() => navigate('/tareas')}
               onKeyDown={(e) => handleCardKeyDown(e, '/tareas')}
               role="button"
               tabIndex={0}
             >
-              <div className="bento-card-top">
-                <span className="bento-chip"><CalendarCheck size={20} strokeWidth={2} /></span>
-                <span className="bento-card-title">Tareas</span>
+              <div className="bento-card-title">
+                <span className="bento-chip">
+                  <svg className="ic" width="16" height="16" aria-hidden="true"><use href="#i-check" /></svg>
+                </span>
+                <span className="bento-label">Tareas</span>
               </div>
-              <div className="bento-tareas-body">
-                <div className="bento-grow bento-tareas-count">
-                  <span className="bento-value">
+              <div className="bento-mid-body">
+                <div className="bento-grow">
+                  <div className="bento-value-lg">
                     {monthStats ? monthStats.tareasCompletadas : '—'}
-                  </span>
-                  {monthStats && (
-                    <span className="bento-value-sub">/ {monthStats.tareasTotal}</span>
-                  )}
+                    {monthStats && <small> / {monthStats.tareasTotal}</small>}
+                  </div>
+                  <div className="bento-caption">completadas este mes</div>
                 </div>
                 <div className="bento-ringwrap" aria-label={`Progreso de tareas: ${tareasPct}%`}>
-                  <svg viewBox="0 0 52 52">
-                    <circle className="bento-ring-tr" cx="26" cy="26" r="21" />
+                  <svg viewBox="0 0 64 64" aria-hidden="true">
+                    <circle className="ring-tr" cx="32" cy="32" r="26" />
                     <circle
-                      className="bento-ring-fg"
-                      cx="26"
-                      cy="26"
-                      r="21"
+                      className="ring-fg"
+                      cx="32"
+                      cy="32"
+                      r="26"
                       style={{ strokeDashoffset: ringOffset }}
                     />
                   </svg>
@@ -576,17 +695,19 @@ const Dashboard = () => {
             </article>
 
             <article
-              className="bento-card bento-jornada"
-              style={{ '--c': 'var(--b-work)', '--d': '.14s' }}
+              className="bento-card bento-mid"
+              style={{ '--c': 'var(--c-work)' }}
               onClick={() => navigate('/workapp')}
               onKeyDown={(e) => handleCardKeyDown(e, '/workapp')}
               role="button"
               tabIndex={0}
             >
-              <div className="bento-card-top">
-                <span className="bento-chip"><Briefcase size={20} strokeWidth={2} /></span>
-                <span className="bento-card-title">Workapp · Jornada</span>
-                <span className="bento-pill accent">
+              <div className="bento-card-title">
+                <span className="bento-chip">
+                  <svg className="ic" width="16" height="16" aria-hidden="true"><use href="#i-case" /></svg>
+                </span>
+                <span className="bento-label">Workapp · Jornada</span>
+                <span className="bento-pill accent bento-pill-right">
                   {monthStats
                     ? `${monthStats.jornadasDias} ${monthStats.jornadasDias === 1 ? 'día' : 'días'}`
                     : '—'}
@@ -598,7 +719,7 @@ const Dashboard = () => {
                   <span>Trabajadas</span>
                 </div>
                 <div className="bento-stat">
-                  <b>{monthStats ? `+${monthStats.totalExtras}h` : '—'}</b>
+                  <b>{monthStats ? `${extrasNum > 0 ? '+' : ''}${monthStats.totalExtras}h` : '—'}</b>
                   <span>Extras</span>
                 </div>
                 <div className="bento-stat">
@@ -610,23 +731,42 @@ const Dashboard = () => {
           </>
         )}
 
-        {/* Fila 3: Accesos a herramientas */}
+        {/* Fila 3: 4 tiles de acceso rápido */}
         {visibleTiles.map(tile => (
           <button
             key={tile.id}
             type="button"
             className={`bento-tile ${!isAdmin ? 'bento-tile-half' : ''}`}
-            style={{ '--c': tile.accentVar, '--d': tile.delay }}
+            style={{ '--c': tile.accentVar }}
             onClick={() => navigate(tile.path)}
           >
-            <span className="bento-chip">{tile.icon}</span>
-            <span className="bento-tile-txt">
-              <b>{tile.title}</b>
+            <span className="bento-chip">
+              <svg className="ic" width="16" height="16" aria-hidden="true"><use href={`#${tile.iconId}`} /></svg>
             </span>
-            <span className="bento-chev"><ChevronRight size={15} /></span>
+            <span className="bento-t-txt">
+              <b>{tile.title}</b>
+              <span>{tile.subtitle}</span>
+            </span>
+            <span className="bento-chev">
+              <svg className="ic" width="14" height="14" aria-hidden="true"><use href="#i-cr" /></svg>
+            </span>
           </button>
         ))}
       </section>
+
+      {/* Botón flotante "Añadir" (solo Admin) */}
+      {isAdmin && (
+        <button
+          type="button"
+          className="bento-fab"
+          onClick={handleOpenAddForm}
+          aria-label="Añadir nuevo registro"
+          title="Añadir nuevo registro"
+        >
+          <svg className="ic" width="16" height="16" aria-hidden="true"><use href="#i-plus" /></svg>
+          <span>Añadir</span>
+        </button>
+      )}
 
       {/* Modal Ficha Rápida de Cliente */}
       {selectedClient && (
